@@ -57,8 +57,8 @@ export const MentorApplication: React.FC<MentorApplicationProps> = ({
   return (
     <main className="mx-auto max-w-2xl px-4 py-10 text-[#1A1715]">
       <div className="mb-6 flex items-center justify-between gap-3">
-        <div>
-          <span className="text-xs font-extrabold uppercase tracking-wider text-[#C2410C]">Prep404 Mentors</span>
+        <div className="space-y-1.5">
+          <img src="/prep404_horizontal_transparent.png" alt="Prep404" className="h-9 w-auto object-contain" />
           <h1 className="font-display text-2xl font-extrabold text-[#1A1715]">Mentor verification</h1>
           <p className="text-xs text-[#5C5650]">Signed in as {email}</p>
         </div>

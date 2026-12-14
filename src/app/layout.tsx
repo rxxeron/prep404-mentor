@@ -5,6 +5,7 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'Prep404 | Mentor Portal',
   description: 'Human mentor doubt inbox and live learner session connection for Prep404',
+  icons: { icon: '/favicon.ico' },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
