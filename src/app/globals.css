@@ -1,0 +1,17 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-brand-primary: #FF7A36;
+  --color-brand-plum: #542747;
+  --color-brand-cream: #FFF3E6;
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Noto Sans Bengali", sans-serif;
+}
+
+body {
+  min-height: 100vh;
+  margin: 0;
+  background-color: #0B1120;
+  color: #F8FAFC;
+  font-family: var(--font-sans);
+}

@@ -1,0 +1,104 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { MentorApplication } from '../components/mentor-application';
+import { MentorLogin } from '../components/mentor-login';
+import { MentorWorkspace } from '../components/mentor-workspace';
+import { MentorApi, sessionHasMentorStaffRole, type EducatorRoleRecord } from '../lib/mentor-api';
+import { getSupabaseBrowserClient } from '../lib/supabase-client';
+
+export default function MentorHomePage() {
+  const [loading, setLoading] = useState(true);
+  const [token, setToken] = useState<string | null>(null);
+  const [email, setEmail] = useState<string>('');
+  const [isStaffMentor, setIsStaffMentor] = useState(false);
+  const [mentorRecord, setMentorRecord] = useState<EducatorRoleRecord | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const syncSession = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const supabase = getSupabaseBrowserClient();
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) {
+        setToken(null);
+        setMentorRecord(null);
+        setIsStaffMentor(false);
+        return;
+      }
+      setToken(session.access_token);
+      setEmail(session.user.email || '');
+      const staffOk = sessionHasMentorStaffRole(session);
+      setIsStaffMentor(staffOk);
+      const { roles } = await MentorApi.getMyEducatorRoles(session.access_token);
+      setMentorRecord(roles.find((r) => r.role === 'mentor') ?? null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load mentor session.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void syncSession();
+    try {
+      const supabase = getSupabaseBrowserClient();
+      const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+        setToken(session?.access_token ?? null);
+      });
+      return () => subscription.unsubscribe();
+    } catch {
+      return undefined;
+    }
+  }, [syncSession]);
+
+  const handleSignOut = async () => {
+    const supabase = getSupabaseBrowserClient();
+    await supabase.auth.signOut();
+    setToken(null);
+    setMentorRecord(null);
+    setIsStaffMentor(false);
+  };
+
+  if (loading) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#0B1120] text-slate-300">
+        <div className="text-sm">Loading Prep404 Mentor Portal…</div>
+      </main>
+    );
+  }
+
+  if (error && !token) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#0B1120] p-4 text-rose-200">
+        <p role="alert">{error}</p>
+      </main>
+    );
+  }
+
+  if (!token) {
+    return <MentorLogin onSignedIn={syncSession} />;
+  }
+
+  if (isStaffMentor || mentorRecord?.status === 'approved') {
+    return (
+      <MentorWorkspace
+        token={token}
+        displayName={mentorRecord?.display_name || email}
+        email={email}
+        onSignOut={handleSignOut}
+      />
+    );
+  }
+
+  return (
+    <MentorApplication
+      token={token}
+      email={email}
+      record={mentorRecord}
+      onUpdated={syncSession}
+      onSignOut={handleSignOut}
+    />
+  );
+}

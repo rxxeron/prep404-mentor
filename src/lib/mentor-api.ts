@@ -1,0 +1,117 @@
+import type { Session } from '@supabase/supabase-js';
+
+export type EducatorStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
+
+export interface EducatorRoleRecord {
+  role: 'teacher' | 'mentor';
+  status: EducatorStatus;
+  display_name: string;
+  institution: string | null;
+  subjects: string[];
+  languages: Array<'bn' | 'en'>;
+  bio: string | null;
+  applied_at: string;
+  decided_at: string | null;
+  decision_reason: string | null;
+}
+
+export interface MentorRequestItem {
+  id: string;
+  subject: string;
+  status: 'open' | 'claimed' | 'answered' | 'closed';
+  question_id: string | null;
+  language: 'bn' | 'en';
+  context: { myAttempt?: string | null; hintsSeen?: number };
+  mentor_id: string | null;
+  messages: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MentorMessage {
+  from: 'learner' | 'mentor';
+  body: string;
+  at: string;
+}
+
+export interface MentorStats {
+  open: number;
+  claimed: number;
+  answered: number;
+  avg_rating: number | null;
+}
+
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || 'https://api.prep404.app').replace(/\/+$/, '');
+const MENTOR_STAFF_ROLES = new Set(['question_setter', 'reviewer', 'content_lead', 'admin', 'super_admin']);
+
+export function sessionHasMentorStaffRole(session: Session | null): boolean {
+  const role = session?.user?.app_metadata?.prep404_staff_role;
+  return typeof role === 'string' && MENTOR_STAFF_ROLES.has(role);
+}
+
+export function buildMentorRequestsQuery(opts: { status?: string; mine?: boolean }): string {
+  const qs = new URLSearchParams();
+  if (opts.status && opts.status !== 'all') qs.set('status', opts.status);
+  if (opts.mine) qs.set('mine', 'true');
+  const s = qs.toString();
+  return s ? `?${s}` : '';
+}
+
+export function formatRelativeTime(iso: string, nowMs = Date.now()): string {
+  const mins = Math.max(1, Math.round((nowMs - new Date(iso).getTime()) / 60_000));
+  if (mins < 60) return `${mins}m ago`;
+  if (mins < 1440) return `${Math.round(mins / 60)}h ago`;
+  return `${Math.round(mins / 1440)}d ago`;
+}
+
+async function reqJson<T>(token: string, path: string, init?: RequestInit): Promise<T> {
+  const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+  if (init?.body) headers['Content-Type'] = 'application/json';
+  const res = await fetch(`${API_BASE}${path}`, { ...init, headers: { ...headers, ...(init?.headers as Record<string, string> | undefined) } });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || err.error || `Request failed (${res.status})`);
+  }
+  return res.json() as Promise<T>;
+}
+
+export const MentorApi = {
+  getMyEducatorRoles: (token: string) =>
+    reqJson<{ roles: EducatorRoleRecord[] }>(token, '/api/v2/educators/me'),
+
+  applyAsMentor: (
+    token: string,
+    payload: { displayName: string; institution?: string; subjects: string[]; languages: Array<'bn' | 'en'>; bio?: string },
+  ) =>
+    reqJson<{ role: 'mentor'; status: EducatorStatus }>(token, '/api/v2/educators/apply', {
+      method: 'POST',
+      body: JSON.stringify({ role: 'mentor', ...payload }),
+    }),
+
+  listRequests: (token: string, opts: { status?: string; mine?: boolean } = {}) =>
+    reqJson<{ stats: MentorStats; items: MentorRequestItem[] }>(
+      token,
+      `/api/v2/management/mentor/requests${buildMentorRequestsQuery(opts)}`,
+    ),
+
+  getMessages: (token: string, requestId: string) =>
+    reqJson<{ messages: MentorMessage[] }>(token, `/api/v2/management/mentor/requests/${encodeURIComponent(requestId)}/messages`),
+
+  claimRequest: (token: string, requestId: string) =>
+    reqJson<{ status: string }>(token, `/api/v2/management/mentor/requests/${encodeURIComponent(requestId)}/claim`, {
+      method: 'POST',
+      body: '{}',
+    }),
+
+  replyToRequest: (token: string, requestId: string, body: string) =>
+    reqJson<{ status: string }>(token, `/api/v2/management/mentor/requests/${encodeURIComponent(requestId)}/reply`, {
+      method: 'POST',
+      body: JSON.stringify({ body }),
+    }),
+
+  closeRequest: (token: string, requestId: string) =>
+    reqJson<{ status: string }>(token, `/api/v2/management/mentor/requests/${encodeURIComponent(requestId)}/close`, {
+      method: 'POST',
+      body: '{}',
+    }),
+};
