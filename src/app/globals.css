@@ -2,8 +2,9 @@
 
 @theme {
   --color-brand-primary: #FF7A36;
-  --color-brand-plum: #542747;
-  --color-brand-cream: #FFF3E6;
+  --color-brand-plum: #2E1426;
+  --color-brand-hero: #542747;
+  --color-brand-cream: #FFF4ED;
   --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "DM Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Noto Sans Bengali", sans-serif;
 }
@@ -11,7 +12,7 @@
 body {
   min-height: 100vh;
   margin: 0;
-  background-color: #0B1120;
-  color: #F8FAFC;
+  background-color: #F8F5F2;
+  color: #1A1715;
   font-family: var(--font-sans);
 }

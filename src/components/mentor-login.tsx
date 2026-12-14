@@ -56,74 +56,52 @@ export const MentorLogin: React.FC<MentorLoginProps> = ({ onSignedIn }) => {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#0B1120] px-4 py-10 text-slate-100">
-      <section className="w-full max-w-md space-y-5 rounded-3xl border border-white/10 bg-[#1F2937] p-8 shadow-2xl">
-        <div className="space-y-1.5 text-center">
-          <div className="mx-auto inline-flex items-center gap-2 rounded-full border border-[#FF7A36]/30 bg-[#FF7A36]/10 px-3 py-1 text-xs font-bold text-[#FF7A36]">
-            Prep404 Mentor Portal
+    <main className="flex min-h-screen items-center justify-center bg-[#F8F5F2] px-4 py-10 text-[#1A1715]">
+      <section className="w-full max-w-md space-y-5 rounded-[20px] border border-[#E2DED8] bg-white p-8 shadow-sm">
+        <div className="space-y-2 text-center">
+          <div className="mx-auto inline-flex items-center gap-2 rounded-full bg-[#2E1426] px-3.5 py-1.5 text-xs font-bold text-white">
+            <span className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-[#FF7A36] text-[11px] font-extrabold text-white">4</span>
+            Prep404 Mentors
           </div>
-          <h1 className="font-display text-2xl font-extrabold text-white">Guide students live</h1>
-          <p className="text-xs text-slate-400">Sign in to connect to active learner doubt sessions or apply as a verified Prep404 mentor.</p>
+          <h1 className="font-display text-2xl font-extrabold text-[#1A1715]">Guide students live</h1>
+          <p className="text-xs text-[#5C5650]">Sign in to connect to active learner doubt sessions or apply as a verified mentor.</p>
         </div>
 
         <button
           type="button"
           disabled={busy}
           onClick={() => void handleGoogle()}
-          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-white px-4 text-sm font-bold text-slate-900 transition hover:bg-slate-100 disabled:opacity-60"
+          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#CBC5BD] bg-white px-4 text-sm font-bold text-[#1A1715] transition hover:bg-[#F7F5F2] disabled:opacity-60"
         >
           Continue with Google
         </button>
 
-        <div className="flex items-center gap-3 text-xs text-slate-400">
-          <span className="h-px flex-1 bg-white/10" />
+        <div className="flex items-center gap-3 text-xs text-[#7A736B]">
+          <span className="h-px flex-1 bg-[#E2DED8]" />
           <span>or email &amp; password</span>
-          <span className="h-px flex-1 bg-white/10" />
+          <span className="h-px flex-1 bg-[#E2DED8]" />
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3">
-          <label className="block text-xs font-semibold text-slate-300">
+          <label className="block text-xs font-semibold text-[#5C5650]">
             Email
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="mentor@example.com"
-              className="mt-1 h-11 w-full rounded-xl border border-white/10 bg-[#111827] px-3 text-sm text-white outline-none focus:border-[#FF7A36]"
-            />
+            <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="mentor@example.com" className="mt-1 h-11 w-full rounded-xl border border-[#E2DED8] bg-[#F7F5F2] px-3 text-sm text-[#1A1715] outline-none focus:border-[#542747]" />
           </label>
-          <label className="block text-xs font-semibold text-slate-300">
+          <label className="block text-xs font-semibold text-[#5C5650]">
             Password
-            <input
-              type="password"
-              required
-              minLength={6}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              className="mt-1 h-11 w-full rounded-xl border border-white/10 bg-[#111827] px-3 text-sm text-white outline-none focus:border-[#FF7A36]"
-            />
+            <input type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" className="mt-1 h-11 w-full rounded-xl border border-[#E2DED8] bg-[#F7F5F2] px-3 text-sm text-[#1A1715] outline-none focus:border-[#542747]" />
           </label>
 
-          {error && <p role="alert" className="rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">{error}</p>}
-          {notice && <p className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">{notice}</p>}
+          {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{error}</p>}
+          {notice && <p className="rounded-xl border border-emerald-200 bg-[#EFFCF9] px-3 py-2 text-xs text-[#115E59]">{notice}</p>}
 
-          <button
-            type="submit"
-            disabled={busy}
-            className="min-h-11 w-full rounded-xl bg-[#FF7A36] px-4 text-sm font-bold text-white shadow-md shadow-[#FF7A36]/20 hover:bg-[#e66c2d] disabled:opacity-60"
-          >
+          <button type="submit" disabled={busy} className="min-h-12 w-full rounded-xl bg-[#FF7A36] px-4 text-sm font-bold text-white transition hover:bg-[#E85D14] disabled:opacity-60">
             {busy ? 'Please wait…' : mode === 'signin' ? 'Sign In to Mentor Portal' : 'Create Mentor Account'}
           </button>
         </form>
 
-        <div className="text-center text-xs text-slate-400">
-          <button
-            type="button"
-            onClick={() => { setMode(mode === 'signin' ? 'signup' : 'signin'); setError(null); setNotice(null); }}
-            className="font-semibold text-[#FF7A36] hover:underline"
-          >
+        <div className="text-center text-xs text-[#5C5650]">
+          <button type="button" onClick={() => { setMode(mode === 'signin' ? 'signup' : 'signin'); setError(null); setNotice(null); }} className="font-bold text-[#C2410C] hover:underline">
             {mode === 'signin' ? 'Need an account? Sign up' : 'Already registered? Sign in'}
           </button>
         </div>

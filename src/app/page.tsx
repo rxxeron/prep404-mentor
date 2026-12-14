@@ -63,23 +63,21 @@ export default function MentorHomePage() {
 
   if (loading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#0B1120] text-slate-300">
-        <div className="text-sm">Loading Prep404 Mentor Portal…</div>
+      <main className="flex min-h-screen items-center justify-center bg-[#F8F5F2] text-[#5C5650]">
+        <div className="text-sm font-medium">Loading Prep404 Mentor Portal…</div>
       </main>
     );
   }
 
   if (error && !token) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#0B1120] p-4 text-rose-200">
+      <main className="flex min-h-screen items-center justify-center bg-[#F8F5F2] p-4 text-rose-700">
         <p role="alert">{error}</p>
       </main>
     );
   }
 
-  if (!token) {
-    return <MentorLogin onSignedIn={syncSession} />;
-  }
+  if (!token) return <MentorLogin onSignedIn={syncSession} />;
 
   if (isStaffMentor || mentorRecord?.status === 'approved') {
     return (

@@ -17,18 +17,18 @@ interface MentorWorkspaceProps {
 }
 
 const VIEWS = [
-  { id: 'open', label: 'Open Queue', status: 'open', mine: false },
-  { id: 'mine', label: 'My Active Sessions', status: 'claimed', mine: true },
+  { id: 'open', label: 'Inbox (Open)', status: 'open', mine: false },
+  { id: 'mine', label: 'My Sessions', status: 'claimed', mine: true },
   { id: 'answered', label: 'Answered', status: 'answered', mine: false },
   { id: 'closed', label: 'Closed', status: 'closed', mine: false },
-  { id: 'all', label: 'All', status: 'all', mine: false },
+  { id: 'all', label: 'All Threads', status: 'all', mine: false },
 ] as const;
 
 const STATUS_BADGE: Record<MentorRequestItem['status'], string> = {
-  open: 'border-amber-400/30 bg-amber-400/10 text-amber-200',
-  claimed: 'border-sky-400/30 bg-sky-400/10 text-sky-200',
-  answered: 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200',
-  closed: 'border-white/10 bg-white/[0.04] text-slate-300',
+  open: 'border-[#FDBA74] bg-[#FFF4ED] text-[#C2410C]',
+  claimed: 'border-[#99F6E4] bg-[#EFFCF9] text-[#115E59]',
+  answered: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+  closed: 'border-[#E2DED8] bg-[#F7F5F2] text-[#5C5650]',
 };
 
 export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
@@ -120,123 +120,146 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
     }
   };
 
+  const initials = (displayName || email).slice(0, 2).toUpperCase();
+
   return (
-    <div className="min-h-screen bg-[#0B1120] text-slate-100">
-      <header className="border-b border-white/10 bg-[#111827]/90 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="rounded-md bg-[#FF7A36] px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">Mentor Portal</span>
-              <span className="text-xs text-slate-400">mentor.prep404.app</span>
+    <div className="flex min-h-screen flex-col bg-[#F8F5F2] text-[#1A1715] lg:flex-row">
+      {/* 240px Deep Plum Sidebar matching W6 */}
+      <aside className="flex w-full shrink-0 flex-col justify-between bg-[#2E1426] p-5 text-white lg:w-60">
+        <div className="space-y-6">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FF7A36] font-display text-base font-extrabold text-white">4</span>
+            <div className="min-w-0">
+              <div className="font-display text-sm font-bold text-white">Prep404 Mentors</div>
+              <div className="truncate text-[11px] text-[#C4B5C0]">mentor.prep404.app</div>
             </div>
-            <h1 className="mt-1 font-display text-xl font-extrabold text-white">Welcome, {displayName || email}</h1>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-emerald-400/25 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-200">
+          <nav aria-label="Mentor sections" className="flex flex-wrap gap-1.5 lg:flex-col">
+            {VIEWS.map((v) => {
+              const active = viewId === v.id;
+              const badgeCount = v.id === 'open' ? stats?.open : v.id === 'mine' ? stats?.claimed : v.id === 'answered' ? stats?.answered : undefined;
+              return (
+                <button
+                  key={v.id}
+                  type="button"
+                  onClick={() => setViewId(v.id)}
+                  className={`flex items-center justify-between rounded-xl px-3 py-2.5 text-xs font-semibold transition ${active ? 'bg-[#FF7A36] font-bold text-white' : 'text-[#E5DCE2] hover:bg-white/10'}`}
+                >
+                  <span>{v.label}</span>
+                  {badgeCount !== undefined && (
+                    <span className={`ml-2 rounded-full px-2 py-0.5 text-[10px] font-bold ${active ? 'bg-white text-[#C2410C]' : 'bg-[#432037] text-white'}`}>
+                      {badgeCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="mt-6 space-y-2 border-t border-white/10 pt-4">
+          <div className="flex items-center gap-2.5 rounded-xl bg-[#3E1D34] p-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#FF7A36] text-xs font-bold text-white">{initials}</span>
+            <div className="min-w-0">
+              <div className="truncate text-xs font-bold text-white">{displayName || email}</div>
+              <div className="truncate text-[10px] text-[#C4B5C0]">Verified Mentor</div>
+            </div>
+          </div>
+          <button type="button" onClick={() => void onSignOut()} className="w-full rounded-xl border border-white/15 py-2 text-xs font-semibold text-[#E5DCE2] hover:bg-white/10">
+            Sign out
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Warm-Cream Workspace */}
+      <main className="min-w-0 flex-1 space-y-5 px-5 py-6 lg:px-8">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="font-display text-2xl font-extrabold text-[#1A1715]">Mentor inbox</h1>
+            <p className="text-xs text-[#5C5650]">Learners who asked for a human after the AI tutor — live session auto-sync enabled.</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-[#99F6E4] bg-[#EFFCF9] px-3.5 py-2 text-xs font-bold text-[#115E59]">
               <input type="checkbox" checked={liveSync} onChange={(e) => setLiveSync(e.target.checked)} />
               <span>{liveSync ? 'Live Session Auto-Sync (5s)' : 'Auto-Sync Paused'}</span>
             </label>
-            <button
-              type="button"
-              onClick={() => void loadQueue()}
-              className="min-h-10 rounded-xl border border-white/15 px-3 text-xs font-semibold text-slate-200 hover:bg-white/5"
-            >
+            <button type="button" onClick={() => void loadQueue()} className="min-h-10 rounded-xl border border-[#E2DED8] bg-white px-4 text-xs font-semibold text-[#1A1715] hover:bg-[#F7F5F2]">
               Refresh
             </button>
-            <button
-              type="button"
-              onClick={() => void onSignOut()}
-              className="min-h-10 rounded-xl border border-white/15 px-3 text-xs font-semibold text-slate-300 hover:bg-white/5"
-            >
-              Sign out
-            </button>
           </div>
-        </div>
-      </header>
+        </header>
 
-      <main className="mx-auto max-w-7xl space-y-5 px-4 py-6">
         {stats && (
           <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {[
-              ['Waiting Learners', stats.open],
-              ['Active Sessions', stats.claimed],
-              ['Answered', stats.answered],
-              ['Average Rating', stats.avg_rating != null ? `${stats.avg_rating} ★` : '—'],
-            ].map(([label, val]) => (
-              <div key={String(label)} className="rounded-2xl border border-white/[0.08] bg-[#1F2937] px-4 py-3">
-                <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">{label}</dt>
-                <dd className="mt-1 text-xl font-extrabold text-white">{val}</dd>
+              ['Waiting', stats.open, 'Oldest unanswered first', 'text-[#1A1715]'],
+              ['In progress', stats.claimed, 'Claimed sessions', 'text-[#C2410C]'],
+              ['Answered', stats.answered, 'Total replies sent', 'text-[#115E59]'],
+              ['Your rating', stats.avg_rating != null ? `${stats.avg_rating} ★` : '—', 'Student helpfulness', 'text-[#1A1715]'],
+            ].map(([label, val, sub, cls]) => (
+              <div key={String(label)} className="rounded-2xl border border-[#E2DED8] bg-white px-4 py-3.5">
+                <dt className="text-xs text-[#7A736B]">{label}</dt>
+                <dd className={`mt-1 font-display text-2xl font-extrabold ${cls}`}>{val}</dd>
+                <div className="mt-0.5 text-[11px] text-[#5C5650]">{sub}</div>
               </div>
             ))}
           </dl>
         )}
 
-        <div role="tablist" aria-label="Session queues" className="flex flex-wrap gap-2">
-          {VIEWS.map((v) => (
-            <button
-              key={v.id}
-              type="button"
-              role="tab"
-              aria-selected={viewId === v.id}
-              onClick={() => setViewId(v.id)}
-              className={`min-h-10 rounded-xl px-4 text-xs font-bold transition ${viewId === v.id ? 'bg-[#FF7A36] text-white' : 'border border-white/10 bg-[#1F2937] text-slate-300 hover:bg-white/5'}`}
-            >
-              {v.label}
-            </button>
-          ))}
-        </div>
-
-        {error && <p role="alert" className="rounded-xl border border-rose-400/30 bg-rose-500/10 px-4 py-2 text-xs text-rose-200">{error}</p>}
+        {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700">{error}</p>}
 
         <div className="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-          <ul className="divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/[0.08] bg-[#1F2937]">
+          <ul className="divide-y divide-[#E2DED8] overflow-hidden rounded-2xl border border-[#E2DED8] bg-white">
             {requests.length === 0 && (
-              <li className="p-8 text-center text-sm text-slate-400">No learner sessions in this queue.</li>
+              <li className="p-8 text-center text-sm text-[#7A736B]">No learner sessions in this queue.</li>
             )}
-            {requests.map((r) => (
-              <li key={r.id}>
-                <button
-                  type="button"
-                  onClick={() => void openSession(r)}
-                  className={`w-full space-y-1.5 p-4 text-left transition hover:bg-white/[0.04] ${selected?.id === r.id ? 'bg-white/[0.07]' : ''}`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className={`rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase ${STATUS_BADGE[r.status]}`}>{r.status}</span>
-                    <span className="text-[11px] text-slate-400">{r.language === 'bn' ? 'বাংলা' : 'English'} · {formatRelativeTime(r.updated_at)}</span>
-                  </div>
-                  <div className="truncate text-sm font-bold text-white">{r.subject}</div>
-                  <div className="text-[11px] text-slate-400">
-                    {r.messages} message{r.messages === 1 ? '' : 's'}
-                    {r.context?.hintsSeen ? ` · ${r.context.hintsSeen} hints viewed` : ''}
-                  </div>
-                </button>
-              </li>
-            ))}
+            {requests.map((r) => {
+              const isSel = selected?.id === r.id;
+              return (
+                <li key={r.id}>
+                  <button
+                    type="button"
+                    onClick={() => void openSession(r)}
+                    className={`w-full space-y-1.5 p-4 text-left transition ${isSel ? 'bg-[#FFF4ED]' : 'hover:bg-[#F7F5F2]'}`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase ${STATUS_BADGE[r.status]}`}>{r.status}</span>
+                      <span className="text-[11px] text-[#7A736B]">{r.language === 'bn' ? 'বাংলা' : 'English'} · {formatRelativeTime(r.updated_at)}</span>
+                    </div>
+                    <div className="truncate text-sm font-bold text-[#1A1715]">{r.subject}</div>
+                    <div className="text-[11px] text-[#5C5650]">
+                      {r.messages} message{r.messages === 1 ? '' : 's'}
+                      {r.context?.hintsSeen ? ` · ${r.context.hintsSeen} hints viewed` : ''}
+                    </div>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
 
-          <section className="rounded-2xl border border-white/[0.08] bg-[#1F2937] p-5">
+          <section className="rounded-2xl border border-[#E2DED8] bg-white p-5">
             {!selected ? (
-              <p className="py-12 text-center text-sm text-slate-400">Select a learner request to inspect context and connect live.</p>
+              <p className="py-12 text-center text-sm text-[#7A736B]">Select a learner request to inspect context and connect live.</p>
             ) : (
               <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2DED8] pb-3">
                   <div>
-                    <h2 className="text-base font-extrabold text-white">{selected.subject}</h2>
-                    <p className="text-xs text-slate-400">
+                    <h2 className="font-display text-lg font-bold text-[#1A1715]">{selected.subject}</h2>
+                    <p className="text-xs text-[#7A736B]">
                       Session {selected.id.slice(0, 8)} · Opened {formatRelativeTime(selected.created_at)}
                     </p>
                   </div>
                   {selected.status === 'claimed' && (
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-200">
-                      <span className="h-2 w-2 rounded-full bg-emerald-400" /> Session Connected
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#99F6E4] bg-[#EFFCF9] px-3 py-1 text-xs font-bold text-[#115E59]">
+                      <span className="h-2 w-2 rounded-full bg-[#0F766E]" /> Session Connected
                     </span>
                   )}
                 </div>
 
                 {selected.context?.myAttempt && (
-                  <div className="rounded-xl border border-white/[0.07] bg-[#111827] p-3 text-xs text-slate-200">
-                    <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">What the learner tried</div>
+                  <div className="rounded-xl border border-[#FDBA74] bg-[#FFF4ED] p-3.5 text-xs text-[#1A1715]">
+                    <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-[#C2410C]">What the learner tried</div>
                     <p className="whitespace-pre-wrap">{selected.context.myAttempt}</p>
                   </div>
                 )}
@@ -245,9 +268,9 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
                   {messages.map((m, idx) => (
                     <li
                       key={`${m.at}-${idx}`}
-                      className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm ${m.from === 'mentor' ? 'ml-auto bg-[#FF7A36]/20 text-white' : 'bg-white/[0.06] text-slate-100'}`}
+                      className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm ${m.from === 'mentor' ? 'ml-auto border border-[#FDBA74] bg-[#FFF4ED] text-[#1A1715]' : 'bg-[#F7F5F2] text-[#1A1715]'}`}
                     >
-                      <div className="mb-0.5 text-[10px] font-semibold text-slate-400">
+                      <div className="mb-0.5 text-[10px] font-bold text-[#7A736B]">
                         {m.from === 'mentor' ? 'You (Mentor)' : 'Learner'} · {formatRelativeTime(m.at)}
                       </div>
                       <p className="whitespace-pre-wrap">{m.body}</p>
@@ -256,48 +279,33 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
                 </ol>
 
                 {selected.status === 'open' ? (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void act('claim')}
-                    className="min-h-11 rounded-xl bg-[#FF7A36] px-5 text-sm font-bold text-white hover:bg-[#e66c2d] disabled:opacity-50"
-                  >
+                  <button type="button" disabled={busy} onClick={() => void act('claim')} className="min-h-11 rounded-xl bg-[#FF7A36] px-5 text-sm font-bold text-white hover:bg-[#E85D14] disabled:opacity-50">
                     {busy ? 'Connecting…' : 'Connect & Take Session'}
                   </button>
                 ) : selected.status !== 'closed' ? (
                   <div className="space-y-2 pt-2">
-                    <label htmlFor="session-reply" className="block text-xs font-semibold text-slate-300">
-                      Reply to learner (student safety filter automatically removes phone numbers &amp; emails)
+                    <label htmlFor="session-reply" className="block text-xs font-semibold text-[#5C5650]">
+                      Guide them to the next step (phone numbers and personal emails are automatically removed)
                     </label>
                     <textarea
                       id="session-reply"
                       rows={4}
                       value={draft}
                       onChange={(e) => setDraft(e.target.value)}
-                      placeholder="Walk them through the first concept step by step..."
-                      className="w-full rounded-xl border border-white/10 bg-[#111827] p-3 text-sm text-white outline-none focus:border-[#FF7A36]"
+                      placeholder="Good start! Walk them through the first step without giving away the key..."
+                      className="w-full rounded-xl border border-[#E2DED8] bg-[#F7F5F2] p-3 text-sm text-[#1A1715] outline-none focus:border-[#542747]"
                     />
                     <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        disabled={busy || draft.trim().length === 0}
-                        onClick={() => void act('reply')}
-                        className="min-h-11 rounded-xl bg-emerald-600 px-5 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-50"
-                      >
-                        Send Reply
+                      <button type="button" disabled={busy || draft.trim().length === 0} onClick={() => void act('reply')} className="min-h-11 rounded-xl bg-[#0F766E] px-5 text-xs font-bold text-white hover:bg-[#115E59] disabled:opacity-50">
+                        Send reply
                       </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void act('close')}
-                        className="min-h-11 rounded-xl border border-white/15 px-4 text-xs font-semibold text-slate-300 hover:bg-white/5 disabled:opacity-50"
-                      >
-                        End Session
+                      <button type="button" disabled={busy} onClick={() => void act('close')} className="min-h-11 rounded-xl border border-[#E2DED8] bg-white px-4 text-xs font-semibold text-[#5C5650] hover:bg-[#F7F5F2] disabled:opacity-50">
+                        End session
                       </button>
                     </div>
                   </div>
                 ) : (
-                  <p className="text-xs text-slate-400">This mentoring session is closed.</p>
+                  <p className="text-xs text-[#7A736B]">This mentoring session is closed.</p>
                 )}
               </div>
             )}

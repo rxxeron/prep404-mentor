@@ -55,86 +55,82 @@ export const MentorApplication: React.FC<MentorApplicationProps> = ({
   };
 
   return (
-    <main className="mx-auto max-w-2xl px-4 py-10 text-slate-100">
+    <main className="mx-auto max-w-2xl px-4 py-10 text-[#1A1715]">
       <div className="mb-6 flex items-center justify-between gap-3">
         <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-[#FF7A36]">Prep404 Mentor Portal</span>
-          <h1 className="font-display text-2xl font-extrabold text-white">Mentor verification</h1>
-          <p className="text-xs text-slate-400">Signed in as {email}</p>
+          <span className="text-xs font-extrabold uppercase tracking-wider text-[#C2410C]">Prep404 Mentors</span>
+          <h1 className="font-display text-2xl font-extrabold text-[#1A1715]">Mentor verification</h1>
+          <p className="text-xs text-[#5C5650]">Signed in as {email}</p>
         </div>
-        <button
-          type="button"
-          onClick={() => void onSignOut()}
-          className="min-h-10 rounded-xl border border-white/15 px-4 text-xs font-semibold text-slate-300 hover:bg-white/5"
-        >
+        <button type="button" onClick={() => void onSignOut()} className="min-h-10 rounded-xl border border-[#E2DED8] bg-white px-4 text-xs font-semibold text-[#5C5650] hover:bg-[#F7F5F2]">
           Sign out
         </button>
       </div>
 
       {record && record.status === 'pending' && (
-        <section className="space-y-3 rounded-2xl border border-amber-400/30 bg-amber-400/10 p-6">
-          <h2 className="text-base font-bold text-amber-200">Application pending review</h2>
-          <p className="text-sm text-slate-200">
-            Your mentor application for <strong>{record.display_name}</strong> is awaiting Prep404 staff approval.
-            Once approved, refresh this page to connect to live learner doubt sessions.
+        <section className="space-y-3 rounded-[20px] border border-[#FDBA74] bg-[#FFF4ED] p-6">
+          <h2 className="text-base font-bold text-[#C2410C]">Application pending review</h2>
+          <p className="text-sm text-[#1A1715]">
+            Your mentor application for <strong>{record.display_name}</strong> is awaiting Prep404 review.
+            Once approved, refresh this page to enter the live mentor queue.
           </p>
-          <button type="button" onClick={() => void onUpdated()} className="min-h-10 rounded-xl bg-[#FF7A36] px-4 text-xs font-bold text-white">
+          <button type="button" onClick={() => void onUpdated()} className="min-h-10 rounded-xl bg-[#FF7A36] px-4 text-xs font-bold text-white hover:bg-[#E85D14]">
             Check approval status
           </button>
         </section>
       )}
 
       {record && record.status === 'suspended' && (
-        <section className="space-y-2 rounded-2xl border border-rose-400/30 bg-rose-500/10 p-6">
-          <h2 className="text-base font-bold text-rose-200">Mentor access suspended</h2>
-          <p className="text-sm text-slate-200">{record.decision_reason || 'Contact Prep404 support for review details.'}</p>
+        <section className="space-y-2 rounded-[20px] border border-rose-200 bg-rose-50 p-6">
+          <h2 className="text-base font-bold text-rose-700">Mentor access suspended</h2>
+          <p className="text-sm text-rose-900">{record.decision_reason || 'Contact Prep404 support for review details.'}</p>
         </section>
       )}
 
       {canApply && (
-        <form onSubmit={submit} className="space-y-4 rounded-2xl border border-white/10 bg-[#1F2937] p-6">
+        <form onSubmit={submit} className="space-y-4 rounded-[20px] border border-[#E2DED8] bg-white p-6 shadow-xs">
           {record?.status === 'rejected' && (
-            <div className="rounded-xl border border-rose-400/30 bg-rose-500/10 p-3 text-xs text-rose-200">
+            <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
               Previous application was not approved: {record.decision_reason || 'Update your profile and resubmit.'}
             </div>
           )}
 
           <div>
-            <h2 className="text-base font-bold text-white">Apply as a Human Mentor</h2>
-            <p className="text-xs text-slate-400">Approved mentors get access to live 1-on-1 doubt queues without needing admin privileges.</p>
+            <h2 className="font-display text-lg font-bold text-[#1A1715]">Apply as a Human Mentor</h2>
+            <p className="text-xs text-[#5C5650]">Approved mentors answer learners 1-on-1 without needing full admin access.</p>
           </div>
 
-          <label className="block text-xs font-semibold text-slate-300">
+          <label className="block text-xs font-semibold text-[#5C5650]">
             Display Name
-            <input required minLength={2} maxLength={80} value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="e.g. Tasnim Rahman (BUET CSE)" className="mt-1 h-11 w-full rounded-xl border border-white/10 bg-[#111827] px-3 text-sm text-white outline-none focus:border-[#FF7A36]" />
+            <input required minLength={2} maxLength={80} value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="e.g. Tasnim Rahman (BUET CSE)" className="mt-1 h-11 w-full rounded-xl border border-[#E2DED8] bg-[#F7F5F2] px-3 text-sm text-[#1A1715] outline-none focus:border-[#542747]" />
           </label>
 
-          <label className="block text-xs font-semibold text-slate-300">
+          <label className="block text-xs font-semibold text-[#5C5650]">
             University / Institution
-            <input maxLength={120} value={institution} onChange={(e) => setInstitution(e.target.value)} placeholder="BUET / DMC / DU" className="mt-1 h-11 w-full rounded-xl border border-white/10 bg-[#111827] px-3 text-sm text-white outline-none focus:border-[#FF7A36]" />
+            <input maxLength={120} value={institution} onChange={(e) => setInstitution(e.target.value)} placeholder="BUET / DMC / DU" className="mt-1 h-11 w-full rounded-xl border border-[#E2DED8] bg-[#F7F5F2] px-3 text-sm text-[#1A1715] outline-none focus:border-[#542747]" />
           </label>
 
-          <label className="block text-xs font-semibold text-slate-300">
+          <label className="block text-xs font-semibold text-[#5C5650]">
             Subjects (comma-separated)
-            <input value={subjectsRaw} onChange={(e) => setSubjectsRaw(e.target.value)} placeholder="Physics, Chemistry, Higher Math" className="mt-1 h-11 w-full rounded-xl border border-white/10 bg-[#111827] px-3 text-sm text-white outline-none focus:border-[#FF7A36]" />
+            <input value={subjectsRaw} onChange={(e) => setSubjectsRaw(e.target.value)} placeholder="Physics, Chemistry, Higher Math" className="mt-1 h-11 w-full rounded-xl border border-[#E2DED8] bg-[#F7F5F2] px-3 text-sm text-[#1A1715] outline-none focus:border-[#542747]" />
           </label>
 
           <fieldset className="space-y-1">
-            <legend className="text-xs font-semibold text-slate-300">Mentoring Languages</legend>
-            <div className="flex gap-4 pt-1 text-sm">
+            <legend className="text-xs font-semibold text-[#5C5650]">Mentoring Languages</legend>
+            <div className="flex gap-4 pt-1 text-sm text-[#1A1715]">
               <label className="flex items-center gap-2"><input type="checkbox" checked={bn} onChange={(e) => setBn(e.target.checked)} /> বাংলা</label>
               <label className="flex items-center gap-2"><input type="checkbox" checked={en} onChange={(e) => setEn(e.target.checked)} /> English</label>
             </div>
           </fieldset>
 
-          <label className="block text-xs font-semibold text-slate-300">
+          <label className="block text-xs font-semibold text-[#5C5650]">
             Mentoring Bio &amp; Background
-            <textarea rows={3} maxLength={1000} value={bio} onChange={(e) => setBio(e.target.value)} placeholder="Share admission experience and subjects you mentor best..." className="mt-1 w-full rounded-xl border border-white/10 bg-[#111827] p-3 text-sm text-white outline-none focus:border-[#FF7A36]" />
+            <textarea rows={3} maxLength={1000} value={bio} onChange={(e) => setBio(e.target.value)} placeholder="Share admission experience and subjects you mentor best..." className="mt-1 w-full rounded-xl border border-[#E2DED8] bg-[#F7F5F2] p-3 text-sm text-[#1A1715] outline-none focus:border-[#542747]" />
           </label>
 
-          {error && <p role="alert" className="rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">{error}</p>}
+          {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{error}</p>}
 
-          <button type="submit" disabled={busy} className="min-h-11 rounded-xl bg-[#FF7A36] px-5 text-sm font-bold text-white hover:bg-[#e66c2d] disabled:opacity-60">
+          <button type="submit" disabled={busy} className="min-h-11 rounded-xl bg-[#FF7A36] px-5 text-sm font-bold text-white hover:bg-[#E85D14] disabled:opacity-60">
             {busy ? 'Submitting…' : 'Submit Mentor Application'}
           </button>
         </form>
