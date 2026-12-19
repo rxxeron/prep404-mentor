@@ -8,6 +8,7 @@ import {
   type MentorRequestItem,
   type MentorStats,
 } from '../lib/mentor-api';
+import { ConsoleMobileTabBar } from './console-ui';
 
 interface MentorWorkspaceProps {
   token: string;
@@ -41,6 +42,8 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
   const [requests, setRequests] = useState<MentorRequestItem[]>([]);
   const [stats, setStats] = useState<MentorStats | null>(null);
   const [selected, setSelected] = useState<MentorRequestItem | null>(null);
+  const [mobileThreadOpen, setMobileThreadOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const [messages, setMessages] = useState<MentorMessage[]>([]);
   const [liveSync, setLiveSync] = useState(true);
   const [draft, setDraft] = useState('');
@@ -101,6 +104,7 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
 
   const openSession = async (reqItem: MentorRequestItem) => {
     setSelected(reqItem);
+    setMobileThreadOpen(true);
     setDraft('');
     setAiVerdict(null);
     setMessages([]);
@@ -170,11 +174,51 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
   };
 
   const initials = (displayName || email).slice(0, 2).toUpperCase();
+  const q = searchQuery.trim().toLowerCase();
+  const filteredRequests = q
+    ? requests.filter(
+        (r) =>
+          r.subject.toLowerCase().includes(q) ||
+          r.status.toLowerCase().includes(q) ||
+          r.id.toLowerCase().includes(q) ||
+          (r.context?.myAttempt || '').toLowerCase().includes(q),
+      )
+    : requests;
 
   return (
     <div className="flex min-h-screen flex-col bg-[#F8F5F2] text-[#1A1715] lg:flex-row">
-      {/* 240px Deep Plum Sidebar matching W6 */}
-      <aside className="flex w-full shrink-0 flex-col justify-between bg-[#2E1426] p-5 text-white lg:w-60">
+      {/* Mobile Top Bar (<1024px) */}
+      <header className="sticky top-0 z-30 flex min-h-14 items-center justify-between gap-3 border-b border-[#E2DED8] bg-[#2E1426] px-4 text-white lg:hidden">
+        <div className="flex min-w-0 items-center gap-2.5">
+          {mobileThreadOpen && selected ? (
+            <button
+              type="button"
+              onClick={() => setMobileThreadOpen(false)}
+              className="min-h-11 rounded-xl border border-white/15 px-3 text-xs font-bold text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF7A36]"
+            >
+              ← Inbox
+            </button>
+          ) : (
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FF7A36] text-xs font-extrabold text-white">P</span>
+          )}
+          <div className="min-w-0">
+            <div className="truncate text-xs font-bold text-white">
+              {mobileThreadOpen && selected ? selected.subject : 'Mentor Inbox'}
+            </div>
+            <div className="truncate text-[10px] text-[#C4B5C0]">{displayName || email}</div>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => void onSignOut()}
+          className="min-h-11 rounded-xl border border-white/15 px-3 text-xs font-semibold text-[#E5DCE2] hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF7A36]"
+        >
+          Sign out
+        </button>
+      </header>
+
+      {/* 248px Deep Plum Desktop Sidebar */}
+      <aside className="hidden shrink-0 flex-col justify-between bg-[#2E1426] p-5 text-white lg:flex lg:w-[248px]">
         <div className="space-y-6">
           <div className="space-y-1">
             <img src="/prep404_horizontal_light_text.png" alt="Prep404" className="h-9 w-auto object-contain" />
@@ -219,8 +263,8 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
       </aside>
 
       {/* Main Warm-Cream Workspace */}
-      <main className="min-w-0 flex-1 space-y-5 px-5 py-6 lg:px-8">
-        <header className="flex flex-wrap items-center justify-between gap-3">
+      <main className="min-w-0 flex-1 space-y-5 px-4 py-5 pb-24 sm:px-6 lg:px-8 lg:py-6 lg:pb-8">
+        <header className={`flex-wrap items-center justify-between gap-3 ${mobileThreadOpen && selected ? 'hidden lg:flex' : 'flex'}`}>
           <div>
             <h1 className="font-display text-2xl font-extrabold text-[#1A1715]">Mentor inbox</h1>
             <p className="text-xs text-[#5C5650]">Learners who asked for a human after the AI tutor — live session auto-sync enabled.</p>
@@ -237,7 +281,7 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
         </header>
 
         {stats && (
-          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <dl className={`grid-cols-2 gap-3 sm:grid-cols-4 ${mobileThreadOpen && selected ? 'hidden lg:grid' : 'grid'}`}>
             {[
               ['Waiting', stats.open, 'Oldest unanswered first', 'text-[#1A1715]'],
               ['In progress', stats.claimed, 'Claimed sessions', 'text-[#C2410C]'],
@@ -256,35 +300,49 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
         {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700">{error}</p>}
 
         <div className="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-          <ul className="divide-y divide-[#E2DED8] overflow-hidden rounded-2xl border border-[#E2DED8] bg-white">
-            {requests.length === 0 && (
-              <li className="p-8 text-center text-sm text-[#7A736B]">No learner sessions in this queue.</li>
-            )}
-            {requests.map((r) => {
-              const isSel = selected?.id === r.id;
-              return (
-                <li key={r.id}>
-                  <button
-                    type="button"
-                    onClick={() => void openSession(r)}
-                    className={`w-full space-y-1.5 p-4 text-left transition ${isSel ? 'bg-[#FFF4ED]' : 'hover:bg-[#F7F5F2]'}`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className={`rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase ${STATUS_BADGE[r.status]}`}>{r.status}</span>
-                      <span className="text-[11px] text-[#7A736B]">{r.language === 'bn' ? 'বাংলা' : 'English'} · {formatRelativeTime(r.updated_at)}</span>
-                    </div>
-                    <div className="truncate text-sm font-bold text-[#1A1715]">{r.subject}</div>
-                    <div className="text-[11px] text-[#5C5650]">
-                      {r.messages} message{r.messages === 1 ? '' : 's'}
-                      {r.context?.hintsSeen ? ` · ${r.context.hintsSeen} hints viewed` : ''}
-                    </div>
-                  </button>
+          <div className={`space-y-3 ${mobileThreadOpen && selected ? 'hidden lg:block' : 'block'}`}>
+            <div className="relative">
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search threads by topic, status, or student attempt…"
+                aria-label="Search mentor threads"
+                className="h-11 w-full rounded-xl border border-[#E2DED8] bg-white px-3.5 text-xs text-[#1A1715] placeholder:text-[#7A736B] focus:border-[#542747] focus:outline-none"
+              />
+            </div>
+            <ul className="divide-y divide-[#E2DED8] overflow-hidden rounded-2xl border border-[#E2DED8] bg-white">
+              {filteredRequests.length === 0 && (
+                <li className="p-8 text-center text-sm text-[#7A736B]">
+                  {q ? `No threads matching "${searchQuery}".` : 'No learner sessions in this queue.'}
                 </li>
-              );
-            })}
-          </ul>
+              )}
+              {filteredRequests.map((r) => {
+                const isSel = selected?.id === r.id;
+                return (
+                  <li key={r.id}>
+                    <button
+                      type="button"
+                      onClick={() => void openSession(r)}
+                      className={`w-full space-y-1.5 p-4 text-left transition ${isSel ? 'bg-[#FFF4ED]' : 'hover:bg-[#F7F5F2]'}`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase ${STATUS_BADGE[r.status]}`}>{r.status}</span>
+                        <span className="text-[11px] text-[#7A736B]">{r.language === 'bn' ? 'বাংলা' : 'English'} · {formatRelativeTime(r.updated_at)}</span>
+                      </div>
+                      <div className="truncate text-sm font-bold text-[#1A1715]">{r.subject}</div>
+                      <div className="text-[11px] text-[#5C5650]">
+                        {r.messages} message{r.messages === 1 ? '' : 's'}
+                        {r.context?.hintsSeen ? ` · ${r.context.hintsSeen} hints viewed` : ''}
+                      </div>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
 
-          <section className="rounded-2xl border border-[#E2DED8] bg-white p-5">
+          <section className={`rounded-2xl border border-[#E2DED8] bg-white p-5 ${mobileThreadOpen && selected ? 'block' : 'hidden lg:block'}`}>
             {!selected ? (
               <p className="py-12 text-center text-sm text-[#7A736B]">Select a learner request to inspect context and connect live.</p>
             ) : (
@@ -385,6 +443,22 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
           </section>
         </div>
       </main>
+
+      {!(mobileThreadOpen && selected) && (
+        <ConsoleMobileTabBar
+          activeId={viewId}
+          items={VIEWS.map((v) => ({
+            id: v.id,
+            label: v.label,
+            shortLabel: v.id === 'open' ? 'Open' : v.id === 'mine' ? 'Mine' : v.id === 'answered' ? 'Done' : v.id === 'closed' ? 'Closed' : 'All',
+            badge: v.id === 'open' ? stats?.open : v.id === 'mine' ? stats?.claimed : v.id === 'answered' ? stats?.answered : undefined,
+          }))}
+          onSelect={(id) => {
+            setViewId(id as (typeof VIEWS)[number]['id']);
+            setMobileThreadOpen(false);
+          }}
+        />
+      )}
     </div>
   );
 };
