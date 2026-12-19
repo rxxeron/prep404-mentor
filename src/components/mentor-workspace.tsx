@@ -45,9 +45,19 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
   const [liveSync, setLiveSync] = useState(true);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
-  const [aiBusy, setAiBusy] = useState(false);
+  const [aiMode, setAiMode] = useState<'draft' | 'verify' | null>(null);
+  const [aiElapsedSec, setAiElapsedSec] = useState(0);
   const [aiVerdict, setAiVerdict] = useState<{ approved: boolean; issues: string[]; improvedReply?: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!aiMode) {
+      setAiElapsedSec(0);
+      return;
+    }
+    const id = setInterval(() => setAiElapsedSec((s) => s + 1), 1000);
+    return () => clearInterval(id);
+  }, [aiMode]);
 
   const currentView = VIEWS.find((v) => v.id === viewId) ?? VIEWS[0];
 
@@ -107,7 +117,7 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
       `Help with ${selected.subject} admission question`;
     if (mode === 'verify' && !draft.trim()) return;
 
-    setAiBusy(true);
+    setAiMode(mode);
     setError(null);
     setAiVerdict(null);
     try {
@@ -130,7 +140,7 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
     } catch (err) {
       setError(err instanceof Error ? err.message : 'AI Co-Pilot unavailable right now.');
     } finally {
-      setAiBusy(false);
+      setAiMode(null);
     }
   };
 
@@ -341,7 +351,7 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
                             {aiVerdict.issues.map((issue, idx) => <li key={idx}>{issue}</li>)}
                           </ul>
                         )}
-                        {aiVerdict.improvedReply && aiVerdict.improvedReply !== draft.trim() && (
+                        {aiVerdict.improvedReply && aiVerdict.improvedReply.trim() && aiVerdict.improvedReply.trim() !== draft.trim() && (
                           <button
                             type="button"
                             onClick={() => { setDraft(aiVerdict.improvedReply || draft); setAiVerdict(null); }}
@@ -356,11 +366,11 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
                       <button type="button" disabled={busy || draft.trim().length === 0} onClick={() => void act('reply')} className="min-h-11 rounded-xl bg-[#0F766E] px-5 text-xs font-bold text-white hover:bg-[#115E59] disabled:opacity-50">
                         Send reply
                       </button>
-                      <button type="button" disabled={busy || aiBusy} onClick={() => void runAiCoPilot('draft')} className="min-h-11 rounded-xl border border-[#542747]/30 bg-[#542747]/10 px-4 text-xs font-bold text-[#542747] hover:bg-[#542747]/20 disabled:opacity-50">
-                        {aiBusy ? 'AI thinking…' : '✨ AI Draft Hint'}
+                      <button type="button" disabled={busy || aiMode !== null} onClick={() => void runAiCoPilot('draft')} className="min-h-11 rounded-xl border border-[#542747]/30 bg-[#542747]/10 px-4 text-xs font-bold text-[#542747] hover:bg-[#542747]/20 disabled:opacity-50">
+                        {aiMode === 'draft' ? `Drafting… (${aiElapsedSec}s)` : '✨ AI Draft Hint'}
                       </button>
-                      <button type="button" disabled={busy || aiBusy || draft.trim().length === 0} onClick={() => void runAiCoPilot('verify')} className="min-h-11 rounded-xl border border-[#FF7A36]/40 bg-[#FF7A36]/10 px-4 text-xs font-bold text-[#B44A10] hover:bg-[#FF7A36]/20 disabled:opacity-50">
-                        {aiBusy ? 'Checking…' : '✓ AI Cross-Check'}
+                      <button type="button" disabled={busy || aiMode !== null || draft.trim().length === 0} onClick={() => void runAiCoPilot('verify')} className="min-h-11 rounded-xl border border-[#FF7A36]/40 bg-[#FF7A36]/10 px-4 text-xs font-bold text-[#B44A10] hover:bg-[#FF7A36]/20 disabled:opacity-50">
+                        {aiMode === 'verify' ? `Reviewing… (${aiElapsedSec}s)` : '✓ AI Cross-Check'}
                       </button>
                       <button type="button" disabled={busy} onClick={() => void act('close')} className="min-h-11 rounded-xl border border-[#E2DED8] bg-white px-4 text-xs font-semibold text-[#5C5650] hover:bg-[#F7F5F2] disabled:opacity-50">
                         End session
