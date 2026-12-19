@@ -114,4 +114,26 @@ export const MentorApi = {
       method: 'POST',
       body: '{}',
     }),
+
+  aiAssist: (
+    token: string,
+    payload: {
+      mode: 'draft' | 'verify';
+      learnerQuestion: string;
+      questionContext?: string;
+      mentorDraftReply?: string;
+      subjectName?: string;
+    },
+  ) =>
+    reqJson<{
+      mode: 'draft' | 'verify';
+      suggestedReply?: string;
+      approved?: boolean;
+      issues?: string[];
+      improvedReply?: string;
+      model?: string;
+    }>(token, '/api/v2/ai/mentor-assist', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };

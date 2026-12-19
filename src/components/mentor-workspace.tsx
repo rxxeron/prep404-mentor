@@ -45,6 +45,8 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
   const [liveSync, setLiveSync] = useState(true);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiVerdict, setAiVerdict] = useState<{ approved: boolean; issues: string[]; improvedReply?: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const currentView = VIEWS.find((v) => v.id === viewId) ?? VIEWS[0];
@@ -90,9 +92,46 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
   const openSession = async (reqItem: MentorRequestItem) => {
     setSelected(reqItem);
     setDraft('');
+    setAiVerdict(null);
     setMessages([]);
     setError(null);
     await loadThread(reqItem.id);
+  };
+
+  const runAiCoPilot = async (mode: 'draft' | 'verify') => {
+    if (!selected) return;
+    const learnerMsgs = messages.filter((m) => m.from === 'learner').map((m) => m.body);
+    const learnerQuestion =
+      learnerMsgs[learnerMsgs.length - 1] ||
+      selected.context?.myAttempt ||
+      `Help with ${selected.subject} admission question`;
+    if (mode === 'verify' && !draft.trim()) return;
+
+    setAiBusy(true);
+    setError(null);
+    setAiVerdict(null);
+    try {
+      const res = await MentorApi.aiAssist(token, {
+        mode,
+        learnerQuestion,
+        questionContext: selected.context?.myAttempt || undefined,
+        mentorDraftReply: mode === 'verify' ? draft.trim() : undefined,
+        subjectName: selected.subject,
+      });
+      if (mode === 'draft' && res.suggestedReply) {
+        setDraft(res.suggestedReply);
+      } else if (mode === 'verify') {
+        setAiVerdict({
+          approved: res.approved !== false,
+          issues: res.issues || [],
+          improvedReply: res.improvedReply,
+        });
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'AI Co-Pilot unavailable right now.');
+    } finally {
+      setAiBusy(false);
+    }
   };
 
   const act = async (action: 'claim' | 'reply' | 'close') => {
@@ -292,9 +331,36 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
                       placeholder="Good start! Walk them through the first step without giving away the key..."
                       className="w-full rounded-xl border border-[#E2DED8] bg-[#F7F5F2] p-3 text-sm text-[#1A1715] outline-none focus:border-[#542747]"
                     />
+                    {aiVerdict && (
+                      <div className={`rounded-xl border p-3 text-xs ${aiVerdict.approved ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-amber-300 bg-amber-50 text-amber-900'}`}>
+                        <div className="font-bold">
+                          AI Cross-Check: {aiVerdict.approved ? 'Verified Accurate ✓' : 'Suggestions Found'}
+                        </div>
+                        {aiVerdict.issues.length > 0 && (
+                          <ul className="mt-1 list-disc pl-4 space-y-0.5">
+                            {aiVerdict.issues.map((issue, idx) => <li key={idx}>{issue}</li>)}
+                          </ul>
+                        )}
+                        {aiVerdict.improvedReply && aiVerdict.improvedReply !== draft.trim() && (
+                          <button
+                            type="button"
+                            onClick={() => { setDraft(aiVerdict.improvedReply || draft); setAiVerdict(null); }}
+                            className="mt-2 min-h-9 rounded-lg bg-[#542747] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#3f1c35]"
+                          >
+                            Use AI-improved reply
+                          </button>
+                        )}
+                      </div>
+                    )}
                     <div className="flex flex-wrap gap-2">
                       <button type="button" disabled={busy || draft.trim().length === 0} onClick={() => void act('reply')} className="min-h-11 rounded-xl bg-[#0F766E] px-5 text-xs font-bold text-white hover:bg-[#115E59] disabled:opacity-50">
                         Send reply
+                      </button>
+                      <button type="button" disabled={busy || aiBusy} onClick={() => void runAiCoPilot('draft')} className="min-h-11 rounded-xl border border-[#542747]/30 bg-[#542747]/10 px-4 text-xs font-bold text-[#542747] hover:bg-[#542747]/20 disabled:opacity-50">
+                        {aiBusy ? 'AI thinking…' : '✨ AI Draft Hint'}
+                      </button>
+                      <button type="button" disabled={busy || aiBusy || draft.trim().length === 0} onClick={() => void runAiCoPilot('verify')} className="min-h-11 rounded-xl border border-[#FF7A36]/40 bg-[#FF7A36]/10 px-4 text-xs font-bold text-[#B44A10] hover:bg-[#FF7A36]/20 disabled:opacity-50">
+                        {aiBusy ? 'Checking…' : '✓ AI Cross-Check'}
                       </button>
                       <button type="button" disabled={busy} onClick={() => void act('close')} className="min-h-11 rounded-xl border border-[#E2DED8] bg-white px-4 text-xs font-semibold text-[#5C5650] hover:bg-[#F7F5F2] disabled:opacity-50">
                         End session
