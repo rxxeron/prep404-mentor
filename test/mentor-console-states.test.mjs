@@ -72,3 +72,14 @@ test('a staff member without a mentor record is told why there is no name to edi
   assert.match(ui.text(), /No mentor profile/);
   assert.equal(ui.host.querySelector('form'), null);
 });
+
+test('an inbox answer slower than the 5-second poll still shows up', async () => {
+  const waiting = [];
+  const ui = await mount(MentorWorkspace, props, () => new Promise((done) => waiting.push(done)));
+  await ui.settle(5600); // a poll fires while the first answer is still on its way
+  waiting[0](answer({ stats, items: [item] }));
+  await ui.settle();
+  assert.match(ui.text(), /Waiting3/);
+  waiting.slice(1).forEach((done) => done(answer({ stats, items: [item] })));
+  await ui.unmount();
+});

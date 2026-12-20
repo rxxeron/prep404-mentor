@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   formatRelativeTime,
   isNoAccess,
@@ -86,13 +86,18 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
 
   const currentView = VIEWS.find((v) => v.id === viewId) ?? VIEWS[0];
 
-  const newestQueue = useRef(0);
+  // queueGen changes only when the queue (view) changes: a slow answer for the same queue still counts.
+  // One request per queue at a time, so a poll never starts while the previous one is still waiting.
+  const queueGen = useRef(0);
+  const inFlight = useRef<number | null>(null);
   const lastLoaded = useRef<Date | null>(null);
   const loadQueue = useCallback(async () => {
-    const load = ++newestQueue.current;
+    const load = queueGen.current;
+    if (inFlight.current === load) return;
+    inFlight.current = load;
     try {
       const res = await MentorApi.listRequests(token, { status: currentView.status, mine: currentView.mine });
-      if (load !== newestQueue.current) return;
+      if (load !== queueGen.current) return;
       setRequests(res.items);
       setStats(res.stats);
       lastLoaded.current = new Date();
@@ -100,23 +105,28 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
       setStale(null);
       setSelected((prev) => (prev ? res.items.find((x) => x.id === prev.id) ?? prev : null));
     } catch (err) {
-      if (load !== newestQueue.current) return;
+      if (load !== queueGen.current) return;
       const message = err instanceof Error ? err.message : 'Unable to load mentor queue.';
       if (isNoAccess(err)) {
         setQueue({ state: 'no_access', message });
         setRequests([]);
         setStats(null);
+        lastLoaded.current = null;
+        setStale(null);
         return;
       }
       // a failed refresh keeps the last list but says it is old; a list that never loaded shows the error
       const loadedAt = lastLoaded.current;
       if (loadedAt) setStale(`Couldn’t refresh: ${message}. Showing the list from ${loadedAt.toLocaleTimeString()}.`);
       else setQueue({ state: 'error', message });
+    } finally {
+      if (inFlight.current === load) inFlight.current = null;
     }
   }, [token, currentView.status, currentView.mine]);
 
   // a different queue starts from loading, not from the previous queue's list
-  useEffect(() => {
+  useLayoutEffect(() => {
+    queueGen.current++;
     setQueue({ state: 'loading' });
     setRequests([]);
     setStale(null);
@@ -586,6 +596,9 @@ function MentorProfile({ token, email, profile, onSaved }: {
   const [bio, setBio] = useState(profile?.bio ?? '');
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  // a save that finishes after sign-out (this page gone) must not change whoever is signed in now
+  const mounted = useRef(true);
+  useEffect(() => () => { mounted.current = false; }, []);
 
   if (!profile) {
     return (
@@ -606,6 +619,7 @@ function MentorProfile({ token, email, profile, onSaved }: {
     setNote(null);
     try {
       const r = await MentorApi.updateMyMentorProfile(token, { displayName: trimmed, institution: institution.trim() || null, bio: bio.trim() || null });
+      if (!mounted.current) return;
       onSaved?.({ display_name: r.display_name, institution: r.institution, bio: r.bio });
       setNote({ ok: true, text: 'Saved.' });
     } catch (err) {
