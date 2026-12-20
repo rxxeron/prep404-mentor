@@ -39,6 +39,9 @@ export interface MentorStats {
   claimed: number;
   answered: number;
   avg_rating: number | null;
+  my_claimed?: number;
+  my_rating?: number | null;
+  my_replies?: number;
 }
 
 const API_BASE = (process.env.NEXT_PUBLIC_API_URL || 'https://api.prep404.app').replace(/\/+$/, '');

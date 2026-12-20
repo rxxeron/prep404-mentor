@@ -47,6 +47,7 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
   const [messages, setMessages] = useState<MentorMessage[]>([]);
   const [liveSync, setLiveSync] = useState(true);
   const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState<MentorMessage | null>(null);
   const [busy, setBusy] = useState(false);
   const [aiMode, setAiMode] = useState<'draft' | 'verify' | null>(null);
   const [aiElapsedSec, setAiElapsedSec] = useState(0);
@@ -80,8 +81,10 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
       try {
         const res = await MentorApi.getMessages(token, requestId);
         setMessages(res.messages);
+        return true;
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Unable to load session conversation.');
+        return false;
       }
     },
     [token],
@@ -92,7 +95,7 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
   }, [loadQueue]);
 
   useEffect(() => {
-    if (!liveSync) return;
+    if (!liveSync || busy) return;
     const timer = window.setInterval(() => {
       void loadQueue();
       if (selected && selected.status !== 'closed') {
@@ -100,7 +103,7 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
       }
     }, 5000);
     return () => window.clearInterval(timer);
-  }, [liveSync, loadQueue, loadThread, selected]);
+  }, [liveSync, busy, loadQueue, loadThread, selected]);
 
   const openSession = async (reqItem: MentorRequestItem) => {
     setSelected(reqItem);
@@ -150,25 +153,33 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
 
   const act = async (action: 'claim' | 'reply' | 'close') => {
     if (!selected) return;
+    if (action === 'close' && !window.confirm(`End this session? The learner can no longer reply to it, and it can’t be reopened.${draft.trim() ? ' Your unsent reply will be lost.' : ''}`)) return;
+    const reply: MentorMessage | null = action === 'reply' ? { from: 'mentor', body: draft.trim(), at: new Date().toISOString() } : null;
+    let sent = false;
     setBusy(true);
     setError(null);
     try {
       if (action === 'claim') {
         await MentorApi.claimRequest(token, selected.id);
         setSelected({ ...selected, status: 'claimed' });
-      } else if (action === 'reply') {
-        await MentorApi.replyToRequest(token, selected.id, draft.trim());
+      } else if (reply) {
+        // show it straight away; the reload below swaps in the saved copy
+        setSending(reply);
         setDraft('');
+        await MentorApi.replyToRequest(token, selected.id, reply.body);
+        sent = true;
         setSelected({ ...selected, status: 'answered' });
       } else {
         await MentorApi.closeRequest(token, selected.id);
         setSelected({ ...selected, status: 'closed' });
       }
-      await loadQueue();
-      await loadThread(selected.id);
+      const [threadLoaded] = await Promise.all([loadThread(selected.id), loadQueue()]);
+      if (reply && !threadLoaded) setMessages((prev) => [...prev, reply]);
     } catch (err) {
+      if (reply && !sent) setDraft((typed) => [reply.body, typed].filter(Boolean).join('\n\n'));
       setError(err instanceof Error ? err.message : `Failed to ${action} session.`);
     } finally {
+      setSending(null);
       setBusy(false);
     }
   };
@@ -228,7 +239,7 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
           <nav aria-label="Mentor sections" className="flex flex-wrap gap-1.5 lg:flex-col">
             {VIEWS.map((v) => {
               const active = viewId === v.id;
-              const badgeCount = v.id === 'open' ? stats?.open : v.id === 'mine' ? stats?.claimed : v.id === 'answered' ? stats?.answered : undefined;
+              const badgeCount = v.id === 'open' ? stats?.open : v.id === 'mine' ? stats?.my_claimed : v.id === 'answered' ? stats?.answered : undefined;
               return (
                 <button
                   key={v.id}
@@ -284,9 +295,9 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
           <dl className={`grid-cols-2 gap-3 sm:grid-cols-4 ${mobileThreadOpen && selected ? 'hidden lg:grid' : 'grid'}`}>
             {[
               ['Waiting', stats.open, 'Oldest unanswered first', 'text-[#1A1715]'],
-              ['In progress', stats.claimed, 'Claimed sessions', 'text-[#C2410C]'],
-              ['Answered', stats.answered, 'Total replies sent', 'text-[#115E59]'],
-              ['Your rating', stats.avg_rating != null ? `${stats.avg_rating} ★` : '—', 'Student helpfulness', 'text-[#1A1715]'],
+              ['In progress', stats.claimed, 'Claimed by all mentors', 'text-[#C2410C]'],
+              ['Your replies', stats.my_replies ?? '—', 'Sent by you', 'text-[#115E59]'],
+              ['Your rating', stats.my_rating != null ? `${stats.my_rating} ★` : '—', 'Student helpfulness', 'text-[#1A1715]'],
             ].map(([label, val, sub, cls]) => (
               <div key={String(label)} className="rounded-2xl border border-[#E2DED8] bg-white px-4 py-3.5">
                 <dt className="text-xs text-[#7A736B]">{label}</dt>
@@ -323,6 +334,7 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
                   <li key={r.id}>
                     <button
                       type="button"
+                      disabled={busy}
                       onClick={() => void openSession(r)}
                       className={`w-full space-y-1.5 p-4 text-left transition ${isSel ? 'bg-[#FFF4ED]' : 'hover:bg-[#F7F5F2]'}`}
                     >
@@ -369,13 +381,13 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
                 )}
 
                 <ol className="max-h-96 space-y-2.5 overflow-y-auto pr-1" aria-label="Session messages">
-                  {messages.map((m, idx) => (
+                  {(sending ? [...messages, sending] : messages).map((m, idx) => (
                     <li
                       key={`${m.at}-${idx}`}
                       className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm ${m.from === 'mentor' ? 'ml-auto border border-[#FDBA74] bg-[#FFF4ED] text-[#1A1715]' : 'bg-[#F7F5F2] text-[#1A1715]'}`}
                     >
                       <div className="mb-0.5 text-[10px] font-bold text-[#7A736B]">
-                        {m.from === 'mentor' ? 'You (Mentor)' : 'Learner'} · {formatRelativeTime(m.at)}
+                        {m.from === 'mentor' ? 'You (Mentor)' : 'Learner'} · {m === sending ? 'Sending…' : formatRelativeTime(m.at)}
                       </div>
                       <p className="whitespace-pre-wrap">{m.body}</p>
                     </li>
@@ -451,7 +463,7 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
             id: v.id,
             label: v.label,
             shortLabel: v.id === 'open' ? 'Open' : v.id === 'mine' ? 'Mine' : v.id === 'answered' ? 'Done' : v.id === 'closed' ? 'Closed' : 'All',
-            badge: v.id === 'open' ? stats?.open : v.id === 'mine' ? stats?.claimed : v.id === 'answered' ? stats?.answered : undefined,
+            badge: v.id === 'open' ? stats?.open : v.id === 'mine' ? stats?.my_claimed : v.id === 'answered' ? stats?.answered : undefined,
           }))}
           onSelect={(id) => {
             setViewId(id as (typeof VIEWS)[number]['id']);
