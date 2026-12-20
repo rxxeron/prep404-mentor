@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { MentorApplication } from '../components/mentor-application';
 import { MentorLogin } from '../components/mentor-login';
 import { MentorWorkspace } from '../components/mentor-workspace';
+import { ErrorState } from '../components/console-ui/states';
 import { MentorApi, sessionHasMentorStaffRole, type EducatorRoleRecord } from '../lib/mentor-api';
 import { getSupabaseBrowserClient } from '../lib/supabase-client';
 
@@ -79,6 +80,17 @@ export default function MentorHomePage() {
 
   if (!token) return <MentorLogin onSignedIn={syncSession} />;
 
+  // the mentor record didn't load: say so, rather than showing the application form as if they never applied
+  if (error) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#F8F5F2] p-4">
+        <div className="w-full max-w-md">
+          <ErrorState title="Your mentor access didn’t load" description={error} onRetry={() => void syncSession()} />
+        </div>
+      </main>
+    );
+  }
+
   if (isStaffMentor || mentorRecord?.status === 'approved') {
     return (
       <MentorWorkspace
@@ -86,6 +98,8 @@ export default function MentorHomePage() {
         displayName={mentorRecord?.display_name || email}
         email={email}
         onSignOut={handleSignOut}
+        profile={mentorRecord}
+        onProfileSaved={(r) => setMentorRecord((prev) => (prev ? { ...prev, ...r } : prev))}
       />
     );
   }

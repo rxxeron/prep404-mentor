@@ -67,13 +67,20 @@ export function formatRelativeTime(iso: string, nowMs = Date.now()): string {
   return `${Math.round(mins / 1440)}d ago`;
 }
 
+/** A failed request, with the HTTP status so a page can tell "not allowed" (401/403) from "didn't load". */
+export class MentorApiError extends Error {
+  readonly status: number;
+  constructor(message: string, status: number) { super(message); this.name = 'MentorApiError'; this.status = status; }
+}
+export const isNoAccess = (err: unknown) => err instanceof MentorApiError && (err.status === 401 || err.status === 403);
+
 async function reqJson<T>(token: string, path: string, init?: RequestInit): Promise<T> {
   const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
   if (init?.body) headers['Content-Type'] = 'application/json';
   const res = await fetch(`${API_BASE}${path}`, { ...init, headers: { ...headers, ...(init?.headers as Record<string, string> | undefined) } });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.message || err.error || `Request failed (${res.status})`);
+    throw new MentorApiError(err.message || err.error || `Request failed (${res.status})`, res.status);
   }
   return res.json() as Promise<T>;
 }
@@ -89,6 +96,13 @@ export const MentorApi = {
     reqJson<{ role: 'mentor'; status: EducatorStatus }>(token, '/api/v2/educators/apply', {
       method: 'POST',
       body: JSON.stringify({ role: 'mentor', ...payload }),
+    }),
+
+  /** Your own mentor name, institution and bio. The name shows on this site and to Prep404 staff; learners see "Mentor". */
+  updateMyMentorProfile: (token: string, payload: { displayName?: string; institution?: string | null; bio?: string | null }) =>
+    reqJson<Pick<EducatorRoleRecord, 'role' | 'status' | 'display_name' | 'institution' | 'bio'>>(token, '/api/v2/educators/me/mentor', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
     }),
 
   listRequests: (token: string, opts: { status?: string; mine?: boolean } = {}) =>
