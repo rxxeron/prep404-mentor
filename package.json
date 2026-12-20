@@ -22,6 +22,7 @@
     "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "jsdom": "^31.3.0",
     "tailwindcss": "^4",
     "typescript": "^5"
   }
