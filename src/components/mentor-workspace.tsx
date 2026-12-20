@@ -3,19 +3,34 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   formatRelativeTime,
+  isNoAccess,
   MentorApi,
+  MentorApiError,
+  type EducatorRoleRecord,
   type MentorMessage,
   type MentorRequestItem,
   type MentorStats,
 } from '../lib/mentor-api';
 import { ConsoleMobileTabBar } from './console-ui';
+import { EmptyState, ErrorState, LoadingRows, NoAccessState } from './console-ui/states';
 
 interface MentorWorkspaceProps {
   token: string;
   displayName: string;
   email: string;
   onSignOut: () => Promise<void>;
+  /** Your mentor record; null when you use the portal through a staff role and never applied. */
+  profile?: EducatorRoleRecord | null;
+  onProfileSaved?: (record: Pick<EducatorRoleRecord, 'display_name' | 'institution' | 'bio'>) => void;
 }
+
+const EMPTY_TEXT: Record<string, [string, string]> = {
+  open: ['No one is waiting', 'When a learner asks Bhaiya for a human mentor, their question appears here.'],
+  mine: ['No sessions taken', 'Sessions you take from the Open inbox appear here until you end them.'],
+  answered: ['Nothing answered yet', 'Sessions where a mentor has replied appear here.'],
+  closed: ['No closed sessions', 'Ended sessions appear here.'],
+  all: ['No sessions yet', 'Every learner question to a mentor appears here.'],
+};
 
 const VIEWS = [
   { id: 'open', label: 'Inbox (Open)', status: 'open', mine: false },
@@ -24,6 +39,7 @@ const VIEWS = [
   { id: 'closed', label: 'Closed', status: 'closed', mine: false },
   { id: 'all', label: 'All Threads', status: 'all', mine: false },
 ] as const;
+type ViewId = (typeof VIEWS)[number]['id'] | 'profile';
 
 const STATUS_BADGE: Record<MentorRequestItem['status'], string> = {
   open: 'border-[#FDBA74] bg-[#FFF4ED] text-[#C2410C]',
@@ -37,8 +53,13 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
   displayName,
   email,
   onSignOut,
+  profile = null,
+  onProfileSaved,
 }) => {
-  const [viewId, setViewId] = useState<(typeof VIEWS)[number]['id']>('open');
+  const [viewId, setViewId] = useState<ViewId>('open');
+  // what the list shows: never "nothing waiting" or zeros when the list did not load
+  const [queue, setQueue] = useState<{ state: 'loading' | 'ready' | 'error' | 'no_access'; message?: string }>({ state: 'loading' });
+  const [stale, setStale] = useState<string | null>(null);
   const [requests, setRequests] = useState<MentorRequestItem[]>([]);
   const [stats, setStats] = useState<MentorStats | null>(null);
   const [selected, setSelected] = useState<MentorRequestItem | null>(null);
@@ -65,16 +86,42 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
 
   const currentView = VIEWS.find((v) => v.id === viewId) ?? VIEWS[0];
 
+  const newestQueue = useRef(0);
+  const lastLoaded = useRef<Date | null>(null);
   const loadQueue = useCallback(async () => {
+    const load = ++newestQueue.current;
     try {
       const res = await MentorApi.listRequests(token, { status: currentView.status, mine: currentView.mine });
+      if (load !== newestQueue.current) return;
       setRequests(res.items);
       setStats(res.stats);
+      lastLoaded.current = new Date();
+      setQueue({ state: 'ready' });
+      setStale(null);
       setSelected((prev) => (prev ? res.items.find((x) => x.id === prev.id) ?? prev : null));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load mentor queue.');
+      if (load !== newestQueue.current) return;
+      const message = err instanceof Error ? err.message : 'Unable to load mentor queue.';
+      if (isNoAccess(err)) {
+        setQueue({ state: 'no_access', message });
+        setRequests([]);
+        setStats(null);
+        return;
+      }
+      // a failed refresh keeps the last list but says it is old; a list that never loaded shows the error
+      const loadedAt = lastLoaded.current;
+      if (loadedAt) setStale(`Couldn’t refresh: ${message}. Showing the list from ${loadedAt.toLocaleTimeString()}.`);
+      else setQueue({ state: 'error', message });
     }
   }, [token, currentView.status, currentView.mine]);
+
+  // a different queue starts from loading, not from the previous queue's list
+  useEffect(() => {
+    setQueue({ state: 'loading' });
+    setRequests([]);
+    setStale(null);
+    lastLoaded.current = null;
+  }, [currentView.status, currentView.mine]);
 
   // only the newest load may change the conversation: an older one can bring back another thread or a copy of a reply
   const newestLoad = useRef(0);
@@ -101,7 +148,7 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
   }, [loadQueue]);
 
   useEffect(() => {
-    if (!liveSync || busy) return;
+    if (!liveSync || busy || queue.state === 'no_access') return;
     const timer = window.setInterval(() => {
       void loadQueue();
       if (selected && selected.status !== 'closed') {
@@ -109,7 +156,7 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
       }
     }, 5000);
     return () => window.clearInterval(timer);
-  }, [liveSync, busy, loadQueue, loadThread, selected]);
+  }, [liveSync, busy, loadQueue, loadThread, selected, queue.state]);
 
   const openSession = async (reqItem: MentorRequestItem) => {
     setSelected(reqItem);
@@ -221,7 +268,7 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
           )}
           <div className="min-w-0">
             <div className="truncate text-xs font-bold text-white">
-              {mobileThreadOpen && selected ? selected.subject : 'Mentor Inbox'}
+              {viewId === 'profile' ? 'Your profile' : mobileThreadOpen && selected ? `Subject: ${selected.subject}` : 'Mentor Inbox'}
             </div>
             <div className="truncate text-[10px] text-[#C4B5C0]">{displayName || email}</div>
           </div>
@@ -246,7 +293,7 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
           <nav aria-label="Mentor sections" className="flex flex-wrap gap-1.5 lg:flex-col">
             {VIEWS.map((v) => {
               const active = viewId === v.id;
-              const badgeCount = v.id === 'open' ? stats?.open : v.id === 'mine' ? stats?.my_claimed : v.id === 'answered' ? stats?.answered : undefined;
+              const badgeCount = queue.state !== 'ready' ? undefined : v.id === 'open' ? stats?.open : v.id === 'mine' ? stats?.my_claimed : v.id === 'answered' ? stats?.answered : undefined;
               return (
                 <button
                   key={v.id}
@@ -264,6 +311,16 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
               );
             })}
           </nav>
+          <nav aria-label="You" className="flex flex-col gap-1.5">
+            <div className="px-3 text-[10px] font-bold uppercase tracking-wider text-[#C4B5C0]">You</div>
+            <button
+              type="button"
+              onClick={() => setViewId('profile')}
+              className={`flex items-center rounded-xl px-3 py-2.5 text-xs font-semibold transition ${viewId === 'profile' ? 'bg-[#FF7A36] font-bold text-white' : 'text-[#E5DCE2] hover:bg-white/10'}`}
+            >
+              Your profile
+            </button>
+          </nav>
         </div>
 
         <div className="mt-6 space-y-2 border-t border-white/10 pt-4">
@@ -271,7 +328,7 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#FF7A36] text-xs font-bold text-white">{initials}</span>
             <div className="min-w-0">
               <div className="truncate text-xs font-bold text-white">{displayName || email}</div>
-              <div className="truncate text-[10px] text-[#C4B5C0]">Verified Mentor</div>
+              <div className="truncate text-[10px] text-[#C4B5C0]">{profile ? 'Verified Mentor' : 'Mentor through staff role'}</div>
             </div>
           </div>
           <button type="button" onClick={() => void onSignOut()} className="w-full rounded-xl border border-white/15 py-2 text-xs font-semibold text-[#E5DCE2] hover:bg-white/10">
@@ -282,6 +339,18 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
 
       {/* Main Warm-Cream Workspace */}
       <main className="min-w-0 flex-1 space-y-5 px-4 py-5 pb-24 sm:px-6 lg:px-8 lg:py-6 lg:pb-8">
+        {viewId === 'profile' ? (
+          <MentorProfile token={token} email={email} profile={profile} onSaved={onProfileSaved} />
+        ) : queue.state === 'no_access' ? (
+          <NoAccessState
+            sectionLabel="The mentor inbox"
+            userName={displayName || email}
+            roleLabel={profile ? `mentor, ${profile.status}` : 'no mentor access'}
+            primaryActionLabel="Try again"
+            onPrimaryAction={() => { setQueue({ state: 'loading' }); void loadQueue(); }}
+            onSignOut={() => void onSignOut()}
+          />
+        ) : (<>
         <header className={`flex-wrap items-center justify-between gap-3 ${mobileThreadOpen && selected ? 'hidden lg:flex' : 'flex'}`}>
           <div>
             <h1 className="font-display text-2xl font-extrabold text-[#1A1715]">Mentor inbox</h1>
@@ -298,23 +367,34 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
           </div>
         </header>
 
-        {stats && (
-          <dl className={`grid-cols-2 gap-3 sm:grid-cols-4 ${mobileThreadOpen && selected ? 'hidden lg:grid' : 'grid'}`}>
-            {[
-              ['Waiting', stats.open, 'Oldest unanswered first', 'text-[#1A1715]'],
-              ['In progress', stats.claimed, 'Claimed by all mentors', 'text-[#C2410C]'],
-              ['Your replies', stats.my_replies ?? '—', 'Sent by you', 'text-[#115E59]'],
-              ['Your rating', stats.my_rating != null ? `${stats.my_rating} ★` : '—', 'Student helpfulness', 'text-[#1A1715]'],
-            ].map(([label, val, sub, cls]) => (
-              <div key={String(label)} className="rounded-2xl border border-[#E2DED8] bg-white px-4 py-3.5">
+        <dl className={`grid-cols-2 gap-3 sm:grid-cols-4 ${mobileThreadOpen && selected ? 'hidden lg:grid' : 'grid'}`}>
+          {[
+            ['Waiting', stats?.open, 'Oldest unanswered first', 'text-[#1A1715]'],
+            ['In progress', stats?.claimed, 'Claimed by all mentors', 'text-[#C2410C]'],
+            ['Your replies', stats?.my_replies ?? '—', 'Sent by you', 'text-[#115E59]'],
+            ['Your rating', stats?.my_rating != null ? `${stats.my_rating} ★` : '—', 'Student helpfulness', 'text-[#1A1715]'],
+          ].map(([label, val, sub, cls]) => {
+            // a number only when it loaded: an error shows "—" and says so, never a 0
+            const shown = queue.state === 'ready' && stats ? val : null;
+            return (
+              <div key={String(label)} className="rounded-2xl border border-[#E2DED8] bg-white px-4 py-3.5" aria-busy={queue.state === 'loading'}>
                 <dt className="text-xs text-[#7A736B]">{label}</dt>
-                <dd className={`mt-1 font-display text-2xl font-extrabold ${cls}`}>{val}</dd>
-                <div className="mt-0.5 text-[11px] text-[#5C5650]">{sub}</div>
+                {shown == null ? (
+                  queue.state === 'loading'
+                    ? <dd className="mt-2 h-6 w-12 animate-pulse rounded bg-[#EFECE6]" aria-label="Loading" />
+                    : <dd className="mt-1 font-display text-2xl font-extrabold text-[#7A736B]" aria-label="Not loaded">—</dd>
+                ) : (
+                  <dd className={`mt-1 font-display text-2xl font-extrabold ${cls}`}>{shown}</dd>
+                )}
+                <div className={`mt-0.5 text-[11px] ${queue.state === 'error' ? 'font-semibold text-rose-700' : 'text-[#5C5650]'}`}>
+                  {queue.state === 'error' ? 'Couldn’t load' : sub}
+                </div>
               </div>
-            ))}
-          </dl>
-        )}
+            );
+          })}
+        </dl>
 
+        {stale && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800">{stale}</p>}
         {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700">{error}</p>}
 
         <div className="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
@@ -329,11 +409,20 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
                 className="h-11 w-full rounded-xl border border-[#E2DED8] bg-white px-3.5 text-xs text-[#1A1715] placeholder:text-[#7A736B] focus:border-[#542747] focus:outline-none"
               />
             </div>
+            {queue.state === 'loading' ? (
+              <LoadingRows count={4} />
+            ) : queue.state === 'error' ? (
+              <ErrorState
+                title="The inbox didn’t load"
+                description={`${queue.message ?? 'Something went wrong.'} Nothing here means it failed to load, not that no one is waiting.`}
+                onRetry={() => { setQueue({ state: 'loading' }); void loadQueue(); }}
+              />
+            ) : filteredRequests.length === 0 && !q ? (
+              <EmptyState title={EMPTY_TEXT[currentView.id][0]} description={EMPTY_TEXT[currentView.id][1]} />
+            ) : (
             <ul className="divide-y divide-[#E2DED8] overflow-hidden rounded-2xl border border-[#E2DED8] bg-white">
               {filteredRequests.length === 0 && (
-                <li className="p-8 text-center text-sm text-[#7A736B]">
-                  {q ? `No threads matching "${searchQuery}".` : 'No learner sessions in this queue.'}
-                </li>
+                <li className="p-8 text-center text-sm text-[#7A736B]">{`No threads matching "${searchQuery}".`}</li>
               )}
               {filteredRequests.map((r) => {
                 const isSel = selected?.id === r.id;
@@ -349,7 +438,7 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
                         <span className={`rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase ${STATUS_BADGE[r.status]}`}>{r.status}</span>
                         <span className="text-[11px] text-[#7A736B]">{r.language === 'bn' ? 'বাংলা' : 'English'} · {formatRelativeTime(r.updated_at)}</span>
                       </div>
-                      <div className="truncate text-sm font-bold text-[#1A1715]">{r.subject}</div>
+                      <div className="truncate text-sm text-[#1A1715]"><span className="mr-1 text-[10px] font-bold uppercase tracking-wider text-[#7A736B]">Subject</span><span className="font-bold">{r.subject}</span></div>
                       <div className="text-[11px] text-[#5C5650]">
                         {r.messages} message{r.messages === 1 ? '' : 's'}
                         {r.context?.hintsSeen ? ` · ${r.context.hintsSeen} hints viewed` : ''}
@@ -359,6 +448,7 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
                 );
               })}
             </ul>
+            )}
           </div>
 
           <section className={`rounded-2xl border border-[#E2DED8] bg-white p-5 ${mobileThreadOpen && selected ? 'block' : 'hidden lg:block'}`}>
@@ -368,6 +458,7 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2DED8] pb-3">
                   <div>
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-[#7A736B]">Subject the learner typed</div>
                     <h2 className="font-display text-lg font-bold text-[#1A1715]">{selected.subject}</h2>
                     <p className="text-xs text-[#7A736B]">
                       Session {selected.id.slice(0, 8)} · Opened {formatRelativeTime(selected.created_at)}
@@ -461,19 +552,20 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
             )}
           </section>
         </div>
+        </>)}
       </main>
 
       {!(mobileThreadOpen && selected) && (
         <ConsoleMobileTabBar
           activeId={viewId}
-          items={VIEWS.map((v) => ({
+          items={[...VIEWS.map((v) => ({
             id: v.id,
             label: v.label,
             shortLabel: v.id === 'open' ? 'Open' : v.id === 'mine' ? 'Mine' : v.id === 'answered' ? 'Done' : v.id === 'closed' ? 'Closed' : 'All',
-            badge: v.id === 'open' ? stats?.open : v.id === 'mine' ? stats?.my_claimed : v.id === 'answered' ? stats?.answered : undefined,
-          }))}
+            badge: queue.state !== 'ready' ? undefined : v.id === 'open' ? stats?.open : v.id === 'mine' ? stats?.my_claimed : v.id === 'answered' ? stats?.answered : undefined,
+          })), { id: 'profile', label: 'Your profile', shortLabel: 'You', badge: undefined }]}
           onSelect={(id) => {
-            setViewId(id as (typeof VIEWS)[number]['id']);
+            setViewId(id as ViewId);
             setMobileThreadOpen(false);
           }}
         />
@@ -481,3 +573,71 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
     </div>
   );
 };
+
+/** Your mentor name, institution and bio. Learners see replies as "Mentor"; this name shows here and to Prep404 staff. */
+function MentorProfile({ token, email, profile, onSaved }: {
+  token: string;
+  email: string;
+  profile: EducatorRoleRecord | null;
+  onSaved?: MentorWorkspaceProps['onProfileSaved'];
+}) {
+  const [name, setName] = useState(profile?.display_name ?? '');
+  const [institution, setInstitution] = useState(profile?.institution ?? '');
+  const [bio, setBio] = useState(profile?.bio ?? '');
+  const [saving, setSaving] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+
+  if (!profile) {
+    return (
+      <section className="max-w-xl space-y-3">
+        <h1 className="font-display text-2xl font-extrabold text-[#1A1715]">Your profile</h1>
+        <EmptyState
+          title="No mentor profile"
+          description={`You open the mentor portal through your staff role (${email}), so there is no mentor name to edit. Your staff name is set in admin.`}
+        />
+      </section>
+    );
+  }
+  const trimmed = name.trim();
+  const changed = trimmed !== profile.display_name || institution.trim() !== (profile.institution ?? '') || bio.trim() !== (profile.bio ?? '');
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setNote(null);
+    try {
+      const r = await MentorApi.updateMyMentorProfile(token, { displayName: trimmed, institution: institution.trim() || null, bio: bio.trim() || null });
+      onSaved?.({ display_name: r.display_name, institution: r.institution, bio: r.bio });
+      setNote({ ok: true, text: 'Saved.' });
+    } catch (err) {
+      setNote({ ok: false, text: err instanceof MentorApiError || err instanceof Error ? err.message : 'Could not save.' });
+    } finally {
+      setSaving(false);
+    }
+  };
+  const field = 'mt-1 w-full rounded-xl border border-[#E2DED8] bg-[#F7F5F2] px-3 text-sm text-[#1A1715] outline-none focus:border-[#542747]';
+  return (
+    <form onSubmit={save} className="max-w-xl space-y-4" aria-label="Your profile">
+      <div>
+        <h1 className="font-display text-2xl font-extrabold text-[#1A1715]">Your profile</h1>
+        <p className="text-xs text-[#5C5650]">{email} · mentor, {profile.status}</p>
+      </div>
+      <label className="block text-xs font-semibold text-[#5C5650]">
+        Mentor name
+        <input required minLength={2} maxLength={80} value={name} onChange={(e) => setName(e.target.value)} className={`${field} h-11`} />
+        <span className="mt-1 block font-normal text-[#7A736B]">Shown on the mentor site and to Prep404 staff. Learners see your replies as “Mentor”.</span>
+      </label>
+      <label className="block text-xs font-semibold text-[#5C5650]">
+        Institution
+        <input maxLength={120} value={institution} onChange={(e) => setInstitution(e.target.value)} className={`${field} h-11`} />
+      </label>
+      <label className="block text-xs font-semibold text-[#5C5650]">
+        About you
+        <textarea rows={4} maxLength={1000} value={bio} onChange={(e) => setBio(e.target.value)} className={`${field} py-2`} />
+      </label>
+      {note && <p role={note.ok ? 'status' : 'alert'} className={`text-xs ${note.ok ? 'text-emerald-700' : 'text-rose-700'}`}>{note.text}</p>}
+      <button type="submit" disabled={saving || !changed || trimmed.length < 2} className="min-h-11 rounded-xl bg-[#FF7A36] px-5 text-sm font-bold text-white hover:bg-[#E85D14] disabled:opacity-50">
+        {saving ? 'Saving…' : 'Save'}
+      </button>
+    </form>
+  );
+}
