@@ -76,6 +76,54 @@ test('a sent reply stays on screen when the conversation can’t be reloaded', a
   assert.equal(box(ui).value, '');
 });
 
+test('a sent reply is shown once while the queue is still reloading', async () => {
+  const { api } = server();
+  const ui = await openThread(api);
+  await ui.fill(box(ui), 'Use the right-hand rule');
+  ui.setApi((url, init) => (/requests(\?|$)/.test(url) ? new Promise(() => {}) : api(url, init)));
+  await ui.click(ui.button('Send reply'));
+  assert.equal(log(ui).split('Use the right-hand rule').length, 2);
+});
+
+test('a refresh that started before the send can’t add a second copy', async () => {
+  const saved = { from: 'mentor', body: 'Use the right-hand rule', at: now };
+  let loads = 0, finishPoll, finishSend;
+  const { api } = server({
+    messages: () => {
+      loads += 1;
+      if (loads === 1) return answer({ messages: [question] });
+      if (loads === 2) return new Promise((done) => { finishPoll = () => done(answer({ messages: [question, saved] })); });
+      return new Response('{}', { status: 500 });
+    },
+    reply: () => new Promise((done) => { finishSend = () => done(answer({ status: 'answered' })); }),
+  });
+  const ui = await openThread(api);
+  await ui.settle(5200);
+  assert.equal(loads, 2);
+  await ui.fill(box(ui), saved.body);
+  await ui.click(ui.button('Send reply'));
+  finishPoll();
+  await ui.settle();
+  finishSend();
+  await ui.settle();
+  assert.equal(log(ui).split(saved.body).length, 2);
+});
+
+test('a slow answer for one thread doesn’t replace the thread now open', async () => {
+  const other = { ...item, id: 'req-other', subject: 'Optics' };
+  let finishFirst;
+  const ui = await mount(MentorWorkspace, props, async (url) => {
+    if (url.includes('req-other/')) return answer({ messages: [{ ...question, body: 'What is a lens?' }] });
+    if (url.includes('/messages')) return new Promise((done) => { finishFirst = () => done(answer({ messages: [question] })); });
+    return answer({ stats, items: [item, other] });
+  });
+  await ui.click(ui.button('Torque'));
+  await ui.click(ui.button('Optics'));
+  finishFirst();
+  await ui.settle();
+  assert.match(log(ui), /What is a lens/);
+});
+
 test('End session asks first', async () => {
   const { api, calls } = server();
   const ui = await openThread(api);

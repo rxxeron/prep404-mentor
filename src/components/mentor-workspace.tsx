@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   formatRelativeTime,
   MentorApi,
@@ -76,13 +76,19 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
     }
   }, [token, currentView.status, currentView.mine]);
 
+  // only the newest load may change the conversation: an older one can bring back another thread or a copy of a reply
+  const newestLoad = useRef(0);
   const loadThread = useCallback(
     async (requestId: string) => {
+      const load = ++newestLoad.current;
       try {
         const res = await MentorApi.getMessages(token, requestId);
+        if (load !== newestLoad.current) return true;
         setMessages(res.messages);
+        setSending(null);
         return true;
       } catch (err) {
+        if (load !== newestLoad.current) return true;
         setError(err instanceof Error ? err.message : 'Unable to load session conversation.');
         return false;
       }
@@ -164,6 +170,7 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
         setSelected({ ...selected, status: 'claimed' });
       } else if (reply) {
         // show it straight away; the reload below swaps in the saved copy
+        newestLoad.current += 1;
         setSending(reply);
         setDraft('');
         await MentorApi.replyToRequest(token, selected.id, reply.body);
