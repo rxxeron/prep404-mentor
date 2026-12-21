@@ -12,17 +12,23 @@ export default function MentorHomePage() {
   const [loading, setLoading] = useState(true);
   const [token, setToken] = useState<string | null>(null);
   const [email, setEmail] = useState<string>('');
+  /** The last account loaded here; kept after a sign-out so the next person's sign-in is noticed. */
   const account = useRef<string | null>(null);
+  /** Counts loads: a result that arrives after a newer load, or a sign-out, is dropped. */
+  const loadId = useRef(0);
   const [isStaffMentor, setIsStaffMentor] = useState(false);
   const [mentorRecord, setMentorRecord] = useState<EducatorRoleRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const syncSession = useCallback(async () => {
+    const load = ++loadId.current;
+    const stale = () => load !== loadId.current;
     setLoading(true);
     setError(null);
     try {
       const supabase = getSupabaseBrowserClient();
       const { data: { session } } = await supabase.auth.getSession();
+      if (stale()) return;
       if (!session?.access_token) {
         setToken(null);
         setMentorRecord(null);
@@ -35,11 +41,12 @@ export default function MentorHomePage() {
       const staffOk = sessionHasMentorStaffRole(session);
       setIsStaffMentor(staffOk);
       const { roles } = await MentorApi.getMyEducatorRoles(session.access_token);
+      if (stale()) return;
       setMentorRecord(roles.find((r) => r.role === 'mentor') ?? null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load mentor session.');
+      if (!stale()) setError(err instanceof Error ? err.message : 'Unable to load mentor session.');
     } finally {
-      setLoading(false);
+      if (!stale()) setLoading(false);
     }
   }, []);
 
@@ -54,7 +61,12 @@ export default function MentorHomePage() {
           setTimeout(() => void syncSession(), 0);
           return;
         }
-        account.current = id;
+        if (id) {
+          account.current = id;
+        } else {
+          loadId.current++;
+          setLoading(false);
+        }
         setToken(session?.access_token ?? null);
       });
       return () => subscription.unsubscribe();

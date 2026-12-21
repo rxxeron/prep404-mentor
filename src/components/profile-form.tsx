@@ -111,11 +111,13 @@ export const ProfileForm: React.FC<{
       };
       // only what was edited, so a change made in another window meanwhile is not undone
       const saved = await MentorApi.saveMyDetails(token, { ...edited(wanted, details), email });
-      if (mounted.current) { setDetails(saved); setForm({ ...toForm(saved), displayName: name }); }
+      if (mounted.current) { setDetails(saved); setForm(toForm(saved)); }
       if (mentor) {
-        const changes = edited({ displayName: name, institution: orNull(form.university), bio: orNull(bio) }, { ...mentor, displayName: mentor.display_name });
+        const changes = edited({ displayName: saved.displayName ?? name, institution: saved.university, bio: orNull(bio) }, { ...mentor, displayName: mentor.display_name });
         const r = Object.keys(changes).length ? await MentorApi.updateMyMentorProfile(token, changes) : mentor;
-        if (mounted.current) onSaved?.({ display_name: r.display_name, institution: r.institution, bio: r.bio });
+        if (!mounted.current) return 'Saved.';
+        setBio(r.bio ?? '');
+        onSaved?.({ display_name: r.display_name, institution: r.institution, bio: r.bio });
       }
       return 'Saved.';
     }, 'Could not save.');
