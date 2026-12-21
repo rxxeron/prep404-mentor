@@ -325,7 +325,7 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
       {/* Main Warm-Cream Workspace */}
       <main className="min-w-0 flex-1 space-y-5 px-4 py-5 pb-24 sm:px-6 lg:px-8 lg:py-6 lg:pb-8">
         {viewId === 'profile' && (
-          <ProfileForm token={token} email={email} mentor={profile} onSaved={onProfileSaved} />
+          <ProfileForm key={email} token={token} email={email} mentor={profile} onSaved={onProfileSaved} />
         )}
         {queue.state === 'no_access' ? viewId !== 'profile' && (
           <NoAccessState
