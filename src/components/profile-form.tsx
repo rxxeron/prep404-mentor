@@ -28,6 +28,9 @@ const toForm = (d: ProfileDetails) => ({
   whatsapp: d.whatsapp ?? '', dateOfBirth: d.dateOfBirth ?? '', studentId: d.studentId ?? '', address: d.address ?? '',
 });
 type Form = ReturnType<typeof toForm>;
+/** The values that differ from what was loaded. */
+const edited = <T extends object>(wanted: T, loaded: object): Partial<T> =>
+  Object.fromEntries(Object.entries(wanted).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify((loaded as Record<string, unknown>)[k]))) as Partial<T>;
 const message = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
 
 export const ProfileForm: React.FC<{
@@ -60,8 +63,8 @@ export const ProfileForm: React.FC<{
       setNote(null);
     }).catch((err) => { if (!stale) setNote({ ok: false, text: message(err, 'Could not load your profile.') }); });
     return () => { stale = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- a saved name must not reload the form
-  }, [token, attempt]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a saved name or a refreshed sign-in must not reload the form over typed text
+  }, [attempt]);
 
   const heading = (
     <div>
@@ -98,16 +101,20 @@ export const ProfileForm: React.FC<{
   };
   const save = (e: React.FormEvent) => {
     e.preventDefault();
+    // the fields are locked until this finishes, because the saved values are written back
     void run(async () => {
       const orNull = (v: string) => v.trim() || null;
       const name = form.displayName.trim();
-      const saved = await MentorApi.saveMyDetails(token, {
-        displayName: name, email, university: orNull(form.university), subjects: form.subjects.split(',').map((s) => s.trim()).filter(Boolean),
+      const wanted = {
+        displayName: name, university: orNull(form.university), subjects: form.subjects.split(',').map((s) => s.trim()).filter(Boolean),
         phone: orNull(form.phone), whatsapp: orNull(form.whatsapp), dateOfBirth: orNull(form.dateOfBirth), studentId: orNull(form.studentId), address: orNull(form.address),
-      });
+      };
+      // only what was edited, so a change made in another window meanwhile is not undone
+      const saved = await MentorApi.saveMyDetails(token, { ...edited(wanted, details), email });
       if (mounted.current) { setDetails(saved); setForm({ ...toForm(saved), displayName: name }); }
       if (mentor) {
-        const r = await MentorApi.updateMyMentorProfile(token, { displayName: name, institution: orNull(form.university), bio: orNull(bio) });
+        const changes = edited({ displayName: name, institution: orNull(form.university), bio: orNull(bio) }, { ...mentor, displayName: mentor.display_name });
+        const r = Object.keys(changes).length ? await MentorApi.updateMyMentorProfile(token, changes) : mentor;
         if (mounted.current) onSaved?.({ display_name: r.display_name, institution: r.institution, bio: r.bio });
       }
       return 'Saved.';
@@ -135,7 +142,7 @@ export const ProfileForm: React.FC<{
         <p className="rounded-xl border border-[#FDBA74] bg-[#FFF4ED] p-3 text-xs text-[#9A3412]">Still to add: {details.missing.map((m) => LABELS[m] ?? m).join(', ')}.</p>
       )}
 
-      <fieldset className="space-y-3 rounded-2xl border border-[#E2DED8] bg-white p-4">
+      <fieldset disabled={busy} className="space-y-3 rounded-2xl border border-[#E2DED8] bg-white p-4">
         <legend className="px-1 text-sm font-bold text-[#1A1715]">Learners see this when you reply</legend>
         <div className="flex items-center gap-4">
           {details.avatarUrl ? (
@@ -155,7 +162,7 @@ export const ProfileForm: React.FC<{
         </div>
       </fieldset>
 
-      <fieldset className="space-y-3 rounded-2xl border border-[#E2DED8] bg-white p-4">
+      <fieldset disabled={busy} className="space-y-3 rounded-2xl border border-[#E2DED8] bg-white p-4">
         <legend className="px-1 text-sm font-bold text-[#1A1715]">Private to you</legend>
         <div className="grid gap-3 sm:grid-cols-2">
           {input('subjects', 'Subjects, separated by commas', { placeholder: 'Physics, Math' })}
@@ -171,7 +178,7 @@ export const ProfileForm: React.FC<{
       {mentor && (
         <label className={label}>
           About you, for Prep404 staff
-          <textarea rows={3} maxLength={1000} value={bio} onChange={(e) => setBio(e.target.value)} className={`${field} py-2`} />
+          <textarea disabled={busy} rows={3} maxLength={1000} value={bio} onChange={(e) => setBio(e.target.value)} className={`${field} py-2`} />
         </label>
       )}
       {note && <p role={note.ok ? 'status' : 'alert'} className={`text-xs ${note.ok ? 'text-emerald-700' : 'text-rose-700'}`}>{note.text}</p>}

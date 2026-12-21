@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { MentorApplication } from '../components/mentor-application';
 import { MentorLogin } from '../components/mentor-login';
 import { MentorWorkspace } from '../components/mentor-workspace';
@@ -12,6 +12,7 @@ export default function MentorHomePage() {
   const [loading, setLoading] = useState(true);
   const [token, setToken] = useState<string | null>(null);
   const [email, setEmail] = useState<string>('');
+  const account = useRef<string | null>(null);
   const [isStaffMentor, setIsStaffMentor] = useState(false);
   const [mentorRecord, setMentorRecord] = useState<EducatorRoleRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -28,6 +29,7 @@ export default function MentorHomePage() {
         setIsStaffMentor(false);
         return;
       }
+      account.current = session.user.id;
       setToken(session.access_token);
       setEmail(session.user.email || '');
       const staffOk = sessionHasMentorStaffRole(session);
@@ -46,6 +48,13 @@ export default function MentorHomePage() {
     try {
       const supabase = getSupabaseBrowserClient();
       const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+        const id = session?.user.id ?? null;
+        if (id && account.current && id !== account.current) {
+          // someone else signed in from another tab: load their workspace (outside this callback, which holds the auth lock)
+          setTimeout(() => void syncSession(), 0);
+          return;
+        }
+        account.current = id;
         setToken(session?.access_token ?? null);
       });
       return () => subscription.unsubscribe();
