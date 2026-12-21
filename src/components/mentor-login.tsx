@@ -10,9 +10,7 @@ interface MentorLoginProps {
 export const MentorLogin: React.FC<MentorLoginProps> = ({ onSignedIn }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const handleGoogle = async () => {
@@ -35,19 +33,11 @@ export const MentorLogin: React.FC<MentorLoginProps> = ({ onSignedIn }) => {
     e.preventDefault();
     setBusy(true);
     setError(null);
-    setNotice(null);
     try {
       const supabase = getSupabaseBrowserClient();
-      if (mode === 'signin') {
-        const { error: signErr } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-        if (signErr) throw signErr;
-        await onSignedIn();
-      } else {
-        const { data, error: upErr } = await supabase.auth.signUp({ email: email.trim(), password });
-        if (upErr) throw upErr;
-        if (data.session) await onSignedIn();
-        else setNotice('Check your email for a confirmation link, then sign in here to submit your mentor application.');
-      }
+      const { error: signErr } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      if (signErr) throw signErr;
+      await onSignedIn();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Authentication failed.');
     } finally {
@@ -66,7 +56,7 @@ export const MentorLogin: React.FC<MentorLoginProps> = ({ onSignedIn }) => {
             </span>
           </div>
           <h1 className="font-display text-2xl font-extrabold text-[#1A1715]">Guide students live</h1>
-          <p className="text-xs text-[#5C5650]">Sign in to connect to active learner doubt sessions or apply as a verified mentor.</p>
+          <p className="text-xs text-[#5C5650]">Sign in to connect to active learner doubt sessions.</p>
         </div>
 
         <button
@@ -95,18 +85,15 @@ export const MentorLogin: React.FC<MentorLoginProps> = ({ onSignedIn }) => {
           </label>
 
           {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{error}</p>}
-          {notice && <p className="rounded-xl border border-emerald-200 bg-[#EFFCF9] px-3 py-2 text-xs text-[#115E59]">{notice}</p>}
 
           <button type="submit" disabled={busy} className="min-h-12 w-full rounded-xl bg-[#FF7A36] px-4 text-sm font-bold text-white transition hover:bg-[#E85D14] disabled:opacity-60">
-            {busy ? 'Please wait…' : mode === 'signin' ? 'Sign In to Mentor Portal' : 'Create Mentor Account'}
+            {busy ? 'Please wait…' : 'Sign In to Mentor Portal'}
           </button>
         </form>
 
-        <div className="text-center text-xs text-[#5C5650]">
-          <button type="button" onClick={() => { setMode(mode === 'signin' ? 'signup' : 'signin'); setError(null); setNotice(null); }} className="font-bold text-[#C2410C] hover:underline">
-            {mode === 'signin' ? 'Need an account? Sign up' : 'Already registered? Sign in'}
-          </button>
-        </div>
+        <p className="text-center text-xs text-[#5C5650]">
+          Access is granted by invitation only. Ask a Prep404 admin to add your email.
+        </p>
       </section>
     </main>
   );
