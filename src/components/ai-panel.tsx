@@ -32,6 +32,8 @@ export const AiPanel: React.FC<AiPanelProps> = ({ token, subject, visible, share
   const [awake, setAwake] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
+  const latestShared = useRef(shared);
+  useEffect(() => { latestShared.current = shared; }, [shared]);
 
   // the AI server sleeps when idle and needs about a minute to start: wake it when the session opens, not at the first question
   useEffect(() => {
@@ -86,8 +88,9 @@ export const AiPanel: React.FC<AiPanelProps> = ({ token, subject, visible, share
       setAwake(true);
     } catch (err) {
       setTurns(turns);
-      setQuestion(text);
-      onSharedChange(picked);
+      // the mentor may have typed or shared more while waiting: put the failed question back in front of it
+      setQuestion((typed) => (typed.trim() ? `${text}\n${typed}` : text));
+      onSharedChange([...picked, ...latestShared.current.filter((s) => !picked.includes(s))]);
       setError(err instanceof Error ? err.message : 'The AI could not answer. Try again.');
     } finally {
       setPending(false);

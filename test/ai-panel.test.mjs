@@ -88,3 +88,29 @@ test('a session nobody has taken shows no AI panel', async () => {
   const ui = await open(server({ items: [session('a', 'Torque', 'open')] }));
   assert.equal(panel(ui), undefined);
 });
+
+test('a failed question does not wipe what the mentor typed and shared while waiting', async () => {
+  let finish; const s = server({ chat: () => new Promise((done) => { finish = () => done(new Response('{"message":"the tutor is busy"}', { status: 503 })); }) });
+  const ui = await open(s);
+  const share = () => [...ui.host.querySelectorAll('button')].filter((b) => b.textContent.includes('Share with AI'));
+  await ui.click(share()[0]);
+  await ui.fill(panel(ui).querySelector('textarea'), 'Explain this');
+  await ui.click(within(panel(ui), 'Ask'));
+  await ui.fill(panel(ui).querySelector('textarea'), 'And this too');
+  await ui.click(share().at(-1));
+  finish(); await ui.settle();
+  assert.equal(panel(ui).querySelector('textarea').value, 'Explain this\nAnd this too');
+  assert.match(panel(ui).textContent, /Learner: Why r cross F\?/);
+  assert.match(panel(ui).textContent, /Learner: My phone is broken/);
+});
+
+test('the AI chat is still there after a visit to Your profile', async () => {
+  const ui = await open(server());
+  await ui.fill(panel(ui).querySelector('textarea'), 'Explain');
+  await ui.click(within(panel(ui), 'Ask'));
+  await ui.click(ui.button('Your profile'));
+  assert.equal(panel(ui), undefined);
+  await ui.click(ui.button('My Sessions'));
+  await ui.click(ui.button('Torque'));
+  assert.match(panel(ui).textContent, /First part\. Second part\./);
+});

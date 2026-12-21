@@ -323,9 +323,10 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
 
       {/* Main Warm-Cream Workspace */}
       <main className="min-w-0 flex-1 space-y-5 px-4 py-5 pb-24 sm:px-6 lg:px-8 lg:py-6 lg:pb-8">
-        {viewId === 'profile' ? (
+        {viewId === 'profile' && (
           <MentorProfile token={token} email={email} profile={profile} onSaved={onProfileSaved} />
-        ) : queue.state === 'no_access' ? (
+        )}
+        {queue.state === 'no_access' ? viewId !== 'profile' && (
           <NoAccessState
             sectionLabel="The mentor inbox"
             userName={displayName || email}
@@ -334,7 +335,9 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
             onPrimaryAction={() => { setQueue({ state: 'loading' }); void loadQueue(); }}
             onSignOut={() => void onSignOut()}
           />
-        ) : (<>
+        ) : (
+        // hidden, not removed, on the profile page: the AI chats live here and would be lost
+        <div hidden={viewId === 'profile'} className={viewId === 'profile' ? 'hidden' : 'space-y-5'}>
         <header className={`flex-wrap items-center justify-between gap-3 ${mobileThreadOpen && selected ? 'hidden lg:flex' : 'flex'}`}>
           <div>
             <h1 className="font-display text-2xl font-extrabold text-[#1A1715]">Mentor inbox</h1>
@@ -512,7 +515,7 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
           </section>
 
           {aiSessions.map((x) => {
-            const visible = showAi && selected?.id === x.id;
+            const visible = showAi && viewId !== 'profile' && selected?.id === x.id;
             return (
               <div key={x.id} className={`${visible ? '' : 'hidden'} ${mobileThreadOpen ? '' : 'max-lg:hidden'} lg:col-start-2 xl:sticky xl:top-6 xl:col-start-3`}>
                 <AiPanel
@@ -528,7 +531,7 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
             );
           })}
         </div>
-        </>)}
+        </div>)}
       </main>
 
       {!(mobileThreadOpen && selected) && (
