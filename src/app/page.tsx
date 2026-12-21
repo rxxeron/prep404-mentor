@@ -5,8 +5,17 @@ import { MentorApplication } from '../components/mentor-application';
 import { MentorLogin } from '../components/mentor-login';
 import { MentorWorkspace } from '../components/mentor-workspace';
 import { ErrorState } from '../components/console-ui/states';
-import { MentorApi, sessionHasMentorStaffRole, type EducatorRoleRecord } from '../lib/mentor-api';
+import { ensureStaffAccessInSync } from '../lib/access-sync';
+import {
+  MentorApi,
+  resolveMentorTabs,
+  sessionHasMentorStaffRole,
+  type EducatorRoleRecord,
+  type StaffAccessProfile,
+} from '../lib/mentor-api';
 import { getSupabaseBrowserClient } from '../lib/supabase-client';
+
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || 'https://api.prep404.app').replace(/\/+$/, '');
 
 export default function MentorHomePage() {
   const [loading, setLoading] = useState(true);
@@ -18,6 +27,7 @@ export default function MentorHomePage() {
   const loadId = useRef(0);
   const [isStaffMentor, setIsStaffMentor] = useState(false);
   const [mentorRecord, setMentorRecord] = useState<EducatorRoleRecord | null>(null);
+  const [staffAccess, setStaffAccess] = useState<StaffAccessProfile | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const syncSession = useCallback(async () => {
@@ -27,11 +37,22 @@ export default function MentorHomePage() {
     setError(null);
     try {
       const supabase = getSupabaseBrowserClient();
-      const { data: { session } } = await supabase.auth.getSession();
+      let { data: { session } } = await supabase.auth.getSession();
+      if (session?.access_token) {
+        let fresh = session;
+        const out = await ensureStaffAccessInSync(API_BASE, session.access_token, async () => {
+          const { data } = await supabase.auth.refreshSession();
+          if (data.session) fresh = data.session;
+          return data.session?.access_token ?? null;
+        });
+        if (out.repaired) session = fresh;
+        else if (out.error && !stale()) setError(out.error);
+      }
       if (stale()) return;
       if (!session?.access_token) {
         setToken(null);
         setMentorRecord(null);
+        setStaffAccess(null);
         setIsStaffMentor(false);
         return;
       }
@@ -40,9 +61,13 @@ export default function MentorHomePage() {
       setEmail(session.user.email || '');
       const staffOk = sessionHasMentorStaffRole(session);
       setIsStaffMentor(staffOk);
-      const { roles } = await MentorApi.getMyEducatorRoles(session.access_token);
+      const [{ roles }, access] = await Promise.all([
+        MentorApi.getMyEducatorRoles(session.access_token),
+        MentorApi.getMyStaffAccess(session.access_token),
+      ]);
       if (stale()) return;
       setMentorRecord(roles.find((r) => r.role === 'mentor') ?? null);
+      setStaffAccess(access);
     } catch (err) {
       if (!stale()) setError(err instanceof Error ? err.message : 'Unable to load mentor session.');
     } finally {
@@ -80,6 +105,7 @@ export default function MentorHomePage() {
     await supabase.auth.signOut();
     setToken(null);
     setMentorRecord(null);
+    setStaffAccess(null);
     setIsStaffMentor(false);
   };
 
@@ -101,7 +127,7 @@ export default function MentorHomePage() {
 
   if (!token) return <MentorLogin onSignedIn={syncSession} />;
 
-  // the mentor record didn't load: say so, rather than showing the application form as if they never applied
+  // the mentor record didn't load: say so, rather than showing the access screen as if they have none
   if (error) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#F8F5F2] p-4">
@@ -112,7 +138,13 @@ export default function MentorHomePage() {
     );
   }
 
-  if (isStaffMentor || mentorRecord?.status === 'approved') {
+  const allowedTabs = resolveMentorTabs({
+    isApprovedMentor: mentorRecord?.status === 'approved',
+    isLegacyStaffMentor: isStaffMentor,
+    staffAccess,
+  });
+
+  if (allowedTabs.length > 0) {
     return (
       <MentorWorkspace
         token={token}
@@ -121,6 +153,7 @@ export default function MentorHomePage() {
         onSignOut={handleSignOut}
         profile={mentorRecord}
         onProfileSaved={(r) => setMentorRecord((prev) => (prev ? { ...prev, ...r } : prev))}
+        allowedTabs={allowedTabs}
       />
     );
   }

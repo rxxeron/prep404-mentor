@@ -71,6 +71,43 @@ export interface MentorStats {
   my_replies?: number;
 }
 
+export const MENTOR_TAB_IDS = ['open', 'mine', 'answered', 'closed', 'all'] as const;
+export type MentorTabId = (typeof MENTOR_TAB_IDS)[number];
+
+export interface PortalAccess {
+  admin?: string[];
+  staff?: string[];
+  mentor?: string[];
+}
+
+export interface StaffAccessProfile {
+  userId: string;
+  isStaff: boolean;
+  role: string | null;
+  isActive: boolean;
+  access?: PortalAccess | null;
+}
+
+export function resolveMentorTabs(input: {
+  isApprovedMentor: boolean;
+  isLegacyStaffMentor: boolean;
+  staffAccess: Pick<StaffAccessProfile, 'isStaff' | 'isActive' | 'role' | 'access'> | null;
+}): MentorTabId[] {
+  const { isApprovedMentor, isLegacyStaffMentor, staffAccess } = input;
+  const activeStaff = Boolean(staffAccess?.isStaff && staffAccess.isActive !== false);
+  if (activeStaff && staffAccess?.role === 'super_admin') {
+    return [...MENTOR_TAB_IDS];
+  }
+  if (activeStaff && staffAccess?.access != null) {
+    const allowed = new Set(Array.isArray(staffAccess.access.mentor) ? staffAccess.access.mentor : []);
+    return MENTOR_TAB_IDS.filter((id) => allowed.has(id));
+  }
+  if (isLegacyStaffMentor || isApprovedMentor) {
+    return [...MENTOR_TAB_IDS];
+  }
+  return [];
+}
+
 const API_BASE = (process.env.NEXT_PUBLIC_API_URL || 'https://api.prep404.app').replace(/\/+$/, '');
 const MENTOR_STAFF_ROLES = new Set(['question_setter', 'reviewer', 'content_lead', 'admin', 'super_admin']);
 
@@ -113,6 +150,14 @@ async function reqJson<T>(token: string, path: string, init?: RequestInit): Prom
 }
 
 export const MentorApi = {
+  getMyStaffAccess: async (token: string): Promise<StaffAccessProfile | null> => {
+    try {
+      return await reqJson<StaffAccessProfile>(token, '/api/v2/staff/me');
+    } catch {
+      return null;
+    }
+  },
+
   getMyEducatorRoles: (token: string) =>
     reqJson<{ roles: EducatorRoleRecord[] }>(token, '/api/v2/educators/me'),
 

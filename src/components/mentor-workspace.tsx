@@ -10,6 +10,7 @@ import {
   type MentorMessage,
   type MentorRequestItem,
   type MentorStats,
+  type MentorTabId,
   type SharedText,
 } from '../lib/mentor-api';
 import { ProfileForm } from './profile-form';
@@ -25,6 +26,8 @@ interface MentorWorkspaceProps {
   /** Your mentor record; null when you use the portal through a staff role and never applied. */
   profile?: EducatorRoleRecord | null;
   onProfileSaved?: (record: Pick<EducatorRoleRecord, 'display_name' | 'institution' | 'bio'>) => void;
+  /** Tabs granted by portal access; defaults to all tabs for legacy accounts. */
+  allowedTabs?: MentorTabId[];
 }
 
 const EMPTY_TEXT: Record<string, [string, string]> = {
@@ -64,8 +67,12 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
   onSignOut,
   profile = null,
   onProfileSaved,
+  allowedTabs,
 }) => {
-  const [viewId, setViewId] = useState<ViewId>('open');
+  const visibleViews = allowedTabs && allowedTabs.length > 0
+    ? VIEWS.filter((v) => allowedTabs.includes(v.id))
+    : VIEWS;
+  const [viewId, setViewId] = useState<ViewId>(visibleViews[0]?.id ?? 'open');
   // what the list shows: never "nothing waiting" or zeros when the list did not load
   const [queue, setQueue] = useState<{ state: 'loading' | 'ready' | 'error' | 'no_access'; message?: string }>({ state: 'loading' });
   const [stale, setStale] = useState<string | null>(null);
@@ -84,7 +91,7 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
   const [sharedWithAi, setSharedWithAi] = useState<Record<string, SharedText[]>>({});
   const [error, setError] = useState<string | null>(null);
 
-  const currentView = VIEWS.find((v) => v.id === viewId) ?? VIEWS[0];
+  const currentView = visibleViews.find((v) => v.id === viewId) ?? visibleViews[0] ?? VIEWS[0];
 
   // queueGen changes only when the queue (view) changes: a slow answer for the same queue still counts.
   // One request per queue at a time, so a poll never starts while the previous one is still waiting.
@@ -276,7 +283,7 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
           </div>
 
           <nav aria-label="Mentor sections" className="flex flex-wrap gap-1.5 lg:flex-col">
-            {VIEWS.map((v) => {
+            {visibleViews.map((v) => {
               const active = viewId === v.id;
               const badgeCount = queue.state !== 'ready' ? undefined : v.id === 'open' ? stats?.open : v.id === 'mine' ? stats?.my_claimed : v.id === 'answered' ? stats?.answered : undefined;
               return (
@@ -538,7 +545,7 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
       {!(mobileThreadOpen && selected) && (
         <ConsoleMobileTabBar
           activeId={viewId}
-          items={[...VIEWS.map((v) => ({
+          items={[...visibleViews.map((v) => ({
             id: v.id,
             label: v.label,
             shortLabel: v.id === 'open' ? 'Open' : v.id === 'mine' ? 'Mine' : v.id === 'answered' ? 'Done' : v.id === 'closed' ? 'Closed' : 'All',
