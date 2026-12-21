@@ -49,6 +49,18 @@ export interface ProfileDetails {
   missing: string[];
 }
 
+/** A piece of the learner's session the mentor chose to show the AI. */
+export interface SharedText {
+  label: string;
+  body: string;
+}
+
+export interface AiTurn {
+  role: 'user' | 'assistant';
+  body: string;
+  shared?: SharedText[];
+}
+
 export interface MentorStats {
   open: number;
   claimed: number;
@@ -157,25 +169,11 @@ export const MentorApi = {
       body: '{}',
     }),
 
-  aiAssist: (
-    token: string,
-    payload: {
-      mode: 'draft' | 'verify';
-      learnerQuestion: string;
-      questionContext?: string;
-      mentorDraftReply?: string;
-      subjectName?: string;
-    },
-  ) =>
-    reqJson<{
-      mode: 'draft' | 'verify';
-      suggestedReply?: string;
-      approved?: boolean;
-      issues?: string[];
-      improvedReply?: string;
-      model?: string;
-    }>(token, '/api/v2/ai/mentor-assist', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
+  /** Starts the AI server if it is asleep, and says whether it is ready to answer. */
+  wakeAi: (token: string) =>
+    reqJson<{ awake: boolean }>(token, '/api/v2/ai/mentor-chat/wake', { method: 'POST', body: '{}' }),
+
+  /** The mentor's own chat with the AI. Only what is in `turns` reaches the model. */
+  askAi: (token: string, payload: { subject: string; turns: AiTurn[] }) =>
+    reqJson<{ reply: string }>(token, '/api/v2/ai/mentor-chat', { method: 'POST', body: JSON.stringify(payload) }),
 };
