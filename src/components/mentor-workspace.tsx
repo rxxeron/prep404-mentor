@@ -10,7 +10,9 @@ import {
   type MentorMessage,
   type MentorRequestItem,
   type MentorStats,
+  type SharedText,
 } from '../lib/mentor-api';
+import { AiPanel } from './ai-panel';
 import { ConsoleMobileTabBar } from './console-ui';
 import { EmptyState, ErrorState, LoadingRows, NoAccessState } from './console-ui/states';
 
@@ -48,6 +50,12 @@ const STATUS_BADGE: Record<MentorRequestItem['status'], string> = {
   closed: 'border-[#E2DED8] bg-[#F7F5F2] text-[#5C5650]',
 };
 
+const ShareButton: React.FC<{ onClick: () => void }> = ({ onClick }) => (
+  <button type="button" onClick={onClick} className="mt-1 min-h-8 rounded-lg text-xs font-semibold text-[#542747] underline-offset-2 hover:underline">
+    Share with AI
+  </button>
+);
+
 export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
   token,
   displayName,
@@ -70,19 +78,10 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState<MentorMessage | null>(null);
   const [busy, setBusy] = useState(false);
-  const [aiMode, setAiMode] = useState<'draft' | 'verify' | null>(null);
-  const [aiElapsedSec, setAiElapsedSec] = useState(0);
-  const [aiVerdict, setAiVerdict] = useState<{ approved: boolean; issues: string[]; improvedReply?: string } | null>(null);
+  // every session opened here keeps its own AI chat, so switching threads never mixes them
+  const [aiSessions, setAiSessions] = useState<MentorRequestItem[]>([]);
+  const [sharedWithAi, setSharedWithAi] = useState<Record<string, SharedText[]>>({});
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!aiMode) {
-      setAiElapsedSec(0);
-      return;
-    }
-    const id = setInterval(() => setAiElapsedSec((s) => s + 1), 1000);
-    return () => clearInterval(id);
-  }, [aiMode]);
 
   const currentView = VIEWS.find((v) => v.id === viewId) ?? VIEWS[0];
 
@@ -172,46 +171,20 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
     setSelected(reqItem);
     setMobileThreadOpen(true);
     setDraft('');
-    setAiVerdict(null);
+    if (reqItem.status !== 'closed') setAiSessions((prev) => (prev.some((x) => x.id === reqItem.id) ? prev : [...prev, reqItem]));
     setMessages([]);
     setError(null);
     await loadThread(reqItem.id);
   };
 
-  const runAiCoPilot = async (mode: 'draft' | 'verify') => {
+  const shareWithAi = (label: string, body: string) => {
     if (!selected) return;
-    const learnerMsgs = messages.filter((m) => m.from === 'learner').map((m) => m.body);
-    const learnerQuestion =
-      learnerMsgs[learnerMsgs.length - 1] ||
-      selected.context?.myAttempt ||
-      `Help with ${selected.subject} admission question`;
-    if (mode === 'verify' && !draft.trim()) return;
-
-    setAiMode(mode);
-    setError(null);
-    setAiVerdict(null);
-    try {
-      const res = await MentorApi.aiAssist(token, {
-        mode,
-        learnerQuestion,
-        questionContext: selected.context?.myAttempt || undefined,
-        mentorDraftReply: mode === 'verify' ? draft.trim() : undefined,
-        subjectName: selected.subject,
-      });
-      if (mode === 'draft' && res.suggestedReply) {
-        setDraft(res.suggestedReply);
-      } else if (mode === 'verify') {
-        setAiVerdict({
-          approved: res.approved !== false,
-          issues: res.issues || [],
-          improvedReply: res.improvedReply,
-        });
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'AI Co-Pilot unavailable right now.');
-    } finally {
-      setAiMode(null);
-    }
+    const item = { label, body: body.trim().slice(0, 4000) };
+    setSharedWithAi((prev) => {
+      const now = prev[selected.id] ?? [];
+      if (now.length >= 9 || now.some((x) => x.label === label && x.body === item.body)) return prev;
+      return { ...prev, [selected.id]: [...now, item] };
+    });
   };
 
   const act = async (action: 'claim' | 'reply' | 'close') => {
@@ -248,6 +221,7 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
     }
   };
 
+  const showAi = selected !== null && (selected.status === 'claimed' || selected.status === 'answered');
   const initials = (displayName || email).slice(0, 2).toUpperCase();
   const q = searchQuery.trim().toLowerCase();
   const filteredRequests = q
@@ -349,9 +323,10 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
 
       {/* Main Warm-Cream Workspace */}
       <main className="min-w-0 flex-1 space-y-5 px-4 py-5 pb-24 sm:px-6 lg:px-8 lg:py-6 lg:pb-8">
-        {viewId === 'profile' ? (
+        {viewId === 'profile' && (
           <MentorProfile token={token} email={email} profile={profile} onSaved={onProfileSaved} />
-        ) : queue.state === 'no_access' ? (
+        )}
+        {queue.state === 'no_access' ? viewId !== 'profile' && (
           <NoAccessState
             sectionLabel="The mentor inbox"
             userName={displayName || email}
@@ -360,7 +335,9 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
             onPrimaryAction={() => { setQueue({ state: 'loading' }); void loadQueue(); }}
             onSignOut={() => void onSignOut()}
           />
-        ) : (<>
+        ) : (
+        // hidden, not removed, on the profile page: the AI chats live here and would be lost
+        <div hidden={viewId === 'profile'} className={viewId === 'profile' ? 'hidden' : 'space-y-5'}>
         <header className={`flex-wrap items-center justify-between gap-3 ${mobileThreadOpen && selected ? 'hidden lg:flex' : 'flex'}`}>
           <div>
             <h1 className="font-display text-2xl font-extrabold text-[#1A1715]">Mentor inbox</h1>
@@ -407,7 +384,7 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
         {stale && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800">{stale}</p>}
         {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700">{error}</p>}
 
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <div className={`grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] ${showAi ? 'xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_minmax(0,3fr)]' : ''}`}>
           <div className={`space-y-3 ${mobileThreadOpen && selected ? 'hidden lg:block' : 'block'}`}>
             <div className="relative">
               <input
@@ -485,6 +462,7 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
                   <div className="rounded-xl border border-[#FDBA74] bg-[#FFF4ED] p-3.5 text-xs text-[#1A1715]">
                     <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-[#C2410C]">What the learner tried</div>
                     <p className="whitespace-pre-wrap">{selected.context.myAttempt}</p>
+                    {showAi && <ShareButton onClick={() => shareWithAi('What the learner tried', selected.context.myAttempt ?? '')} />}
                   </div>
                 )}
 
@@ -498,6 +476,7 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
                         {m.from === 'mentor' ? 'You (Mentor)' : 'Learner'} · {m === sending ? 'Sending…' : formatRelativeTime(m.at)}
                       </div>
                       <p className="whitespace-pre-wrap">{m.body}</p>
+                      {showAi && m !== sending && <ShareButton onClick={() => shareWithAi(m.from === 'mentor' ? 'My message' : 'Learner', m.body)} />}
                     </li>
                   ))}
                 </ol>
@@ -519,36 +498,9 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
                       placeholder="Good start! Walk them through the first step without giving away the key..."
                       className="w-full rounded-xl border border-[#E2DED8] bg-[#F7F5F2] p-3 text-sm text-[#1A1715] outline-none focus:border-[#542747]"
                     />
-                    {aiVerdict && (
-                      <div className={`rounded-xl border p-3 text-xs ${aiVerdict.approved ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-amber-300 bg-amber-50 text-amber-900'}`}>
-                        <div className="font-bold">
-                          AI Cross-Check: {aiVerdict.approved ? 'Verified Accurate ✓' : 'Suggestions Found'}
-                        </div>
-                        {aiVerdict.issues.length > 0 && (
-                          <ul className="mt-1 list-disc pl-4 space-y-0.5">
-                            {aiVerdict.issues.map((issue, idx) => <li key={idx}>{issue}</li>)}
-                          </ul>
-                        )}
-                        {aiVerdict.improvedReply && aiVerdict.improvedReply.trim() && aiVerdict.improvedReply.trim() !== draft.trim() && (
-                          <button
-                            type="button"
-                            onClick={() => { setDraft(aiVerdict.improvedReply || draft); setAiVerdict(null); }}
-                            className="mt-2 min-h-9 rounded-lg bg-[#542747] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#3f1c35]"
-                          >
-                            Use AI-improved reply
-                          </button>
-                        )}
-                      </div>
-                    )}
                     <div className="flex flex-wrap gap-2">
                       <button type="button" disabled={busy || draft.trim().length === 0} onClick={() => void act('reply')} className="min-h-11 rounded-xl bg-[#0F766E] px-5 text-xs font-bold text-white hover:bg-[#115E59] disabled:opacity-50">
                         Send reply
-                      </button>
-                      <button type="button" disabled={busy || aiMode !== null} onClick={() => void runAiCoPilot('draft')} className="min-h-11 rounded-xl border border-[#542747]/30 bg-[#542747]/10 px-4 text-xs font-bold text-[#542747] hover:bg-[#542747]/20 disabled:opacity-50">
-                        {aiMode === 'draft' ? `Drafting… (${aiElapsedSec}s)` : '✨ AI Draft Hint'}
-                      </button>
-                      <button type="button" disabled={busy || aiMode !== null || draft.trim().length === 0} onClick={() => void runAiCoPilot('verify')} className="min-h-11 rounded-xl border border-[#FF7A36]/40 bg-[#FF7A36]/10 px-4 text-xs font-bold text-[#B44A10] hover:bg-[#FF7A36]/20 disabled:opacity-50">
-                        {aiMode === 'verify' ? `Reviewing… (${aiElapsedSec}s)` : '✓ AI Cross-Check'}
                       </button>
                       <button type="button" disabled={busy} onClick={() => void act('close')} className="min-h-11 rounded-xl border border-[#E2DED8] bg-white px-4 text-xs font-semibold text-[#5C5650] hover:bg-[#F7F5F2] disabled:opacity-50">
                         End session
@@ -561,8 +513,25 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
               </div>
             )}
           </section>
+
+          {aiSessions.map((x) => {
+            const visible = showAi && viewId !== 'profile' && selected?.id === x.id;
+            return (
+              <div key={x.id} className={`${visible ? '' : 'hidden'} ${mobileThreadOpen ? '' : 'max-lg:hidden'} lg:col-start-2 xl:sticky xl:top-6 xl:col-start-3`}>
+                <AiPanel
+                  token={token}
+                  subject={x.subject}
+                  visible={visible}
+                  shared={sharedWithAi[x.id] ?? []}
+                  onSharedChange={(next) => setSharedWithAi((prev) => ({ ...prev, [x.id]: next }))}
+                  replyDraft={visible ? draft : ''}
+                  onUse={(text) => setDraft((typed) => [typed.trimEnd(), text].filter(Boolean).join('\n\n'))}
+                />
+              </div>
+            );
+          })}
         </div>
-        </>)}
+        </div>)}
       </main>
 
       {!(mobileThreadOpen && selected) && (

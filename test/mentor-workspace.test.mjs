@@ -15,6 +15,7 @@ function server(overrides = {}) {
   const calls = [];
   const api = async (url, init) => {
     const action = url.split('/').pop().split('?')[0];
+    if (action === 'wake') return answer({ awake: true });            // the AI server, not the learner's session
     if (init?.method === 'POST') calls.push(action);
     if (overrides[action]) return overrides[action](thread);
     if (action === 'messages') return answer({ messages: [...thread] });
