@@ -34,6 +34,21 @@ export interface MentorMessage {
   at: string;
 }
 
+export interface ProfileDetails {
+  displayName: string | null;
+  email: string | null;
+  phone: string | null;
+  whatsapp: string | null;
+  avatarUrl: string | null;
+  university: string | null;
+  subjects: string[];
+  dateOfBirth: string | null;
+  studentId: string | null;
+  address: string | null;
+  /** Fields still empty. */
+  missing: string[];
+}
+
 export interface MentorStats {
   open: number;
   claimed: number;
@@ -98,7 +113,17 @@ export const MentorApi = {
       body: JSON.stringify({ role: 'mentor', ...payload }),
     }),
 
-  /** Your own mentor name, institution and bio. The name shows on this site and to Prep404 staff; learners see "Mentor". */
+  /** Your full profile. Learners see only the name, picture and university. */
+  myDetails: (token: string) => reqJson<ProfileDetails>(token, '/api/v2/me/details'),
+
+  /** Changes only the fields sent; null empties one. */
+  saveMyDetails: (token: string, changes: Partial<Omit<ProfileDetails, 'avatarUrl' | 'missing'>>) =>
+    reqJson<ProfileDetails>(token, '/api/v2/me/details', { method: 'PUT', body: JSON.stringify(changes) }),
+
+  saveMyPhoto: (token: string, jpeg: Blob) =>
+    reqJson<{ avatarUrl: string }>(token, '/api/v2/me/avatar', { method: 'PUT', body: jpeg, headers: { 'Content-Type': 'image/jpeg' } }),
+
+  /** Your own mentor name, institution and bio, as given when applying. */
   updateMyMentorProfile: (token: string, payload: { displayName?: string; institution?: string | null; bio?: string | null }) =>
     reqJson<Pick<EducatorRoleRecord, 'role' | 'status' | 'display_name' | 'institution' | 'bio'>>(token, '/api/v2/educators/me/mentor', {
       method: 'PATCH',

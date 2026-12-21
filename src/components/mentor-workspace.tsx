@@ -11,6 +11,7 @@ import {
   type MentorRequestItem,
   type MentorStats,
 } from '../lib/mentor-api';
+import { ProfileForm } from './profile-form';
 import { ConsoleMobileTabBar } from './console-ui';
 import { EmptyState, ErrorState, LoadingRows, NoAccessState } from './console-ui/states';
 
@@ -350,7 +351,7 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
       {/* Main Warm-Cream Workspace */}
       <main className="min-w-0 flex-1 space-y-5 px-4 py-5 pb-24 sm:px-6 lg:px-8 lg:py-6 lg:pb-8">
         {viewId === 'profile' ? (
-          <MentorProfile token={token} email={email} profile={profile} onSaved={onProfileSaved} />
+          <ProfileForm token={token} email={email} mentor={profile} onSaved={onProfileSaved} />
         ) : queue.state === 'no_access' ? (
           <NoAccessState
             sectionLabel="The mentor inbox"
@@ -585,73 +586,3 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
 };
 
 /** Your mentor name, institution and bio. Learners see replies as "Mentor"; this name shows here and to Prep404 staff. */
-function MentorProfile({ token, email, profile, onSaved }: {
-  token: string;
-  email: string;
-  profile: EducatorRoleRecord | null;
-  onSaved?: MentorWorkspaceProps['onProfileSaved'];
-}) {
-  const [name, setName] = useState(profile?.display_name ?? '');
-  const [institution, setInstitution] = useState(profile?.institution ?? '');
-  const [bio, setBio] = useState(profile?.bio ?? '');
-  const [saving, setSaving] = useState(false);
-  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
-  // a save that finishes after sign-out (this page gone) must not change whoever is signed in now
-  const mounted = useRef(true);
-  useEffect(() => () => { mounted.current = false; }, []);
-
-  if (!profile) {
-    return (
-      <section className="max-w-xl space-y-3">
-        <h1 className="font-display text-2xl font-extrabold text-[#1A1715]">Your profile</h1>
-        <EmptyState
-          title="No mentor profile"
-          description={`You open the mentor portal through your staff role (${email}), so there is no mentor name to edit. Your staff name is set in admin.`}
-        />
-      </section>
-    );
-  }
-  const trimmed = name.trim();
-  const changed = trimmed !== profile.display_name || institution.trim() !== (profile.institution ?? '') || bio.trim() !== (profile.bio ?? '');
-  const save = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
-    setNote(null);
-    try {
-      const r = await MentorApi.updateMyMentorProfile(token, { displayName: trimmed, institution: institution.trim() || null, bio: bio.trim() || null });
-      if (!mounted.current) return;
-      onSaved?.({ display_name: r.display_name, institution: r.institution, bio: r.bio });
-      setNote({ ok: true, text: 'Saved.' });
-    } catch (err) {
-      setNote({ ok: false, text: err instanceof MentorApiError || err instanceof Error ? err.message : 'Could not save.' });
-    } finally {
-      setSaving(false);
-    }
-  };
-  const field = 'mt-1 w-full rounded-xl border border-[#E2DED8] bg-[#F7F5F2] px-3 text-sm text-[#1A1715] outline-none focus:border-[#542747]';
-  return (
-    <form onSubmit={save} className="max-w-xl space-y-4" aria-label="Your profile">
-      <div>
-        <h1 className="font-display text-2xl font-extrabold text-[#1A1715]">Your profile</h1>
-        <p className="text-xs text-[#5C5650]">{email} · mentor, {profile.status}</p>
-      </div>
-      <label className="block text-xs font-semibold text-[#5C5650]">
-        Mentor name
-        <input required minLength={2} maxLength={80} value={name} onChange={(e) => setName(e.target.value)} className={`${field} h-11`} />
-        <span className="mt-1 block font-normal text-[#7A736B]">Shown on the mentor site and to Prep404 staff. Learners see your replies as “Mentor”.</span>
-      </label>
-      <label className="block text-xs font-semibold text-[#5C5650]">
-        Institution
-        <input maxLength={120} value={institution} onChange={(e) => setInstitution(e.target.value)} className={`${field} h-11`} />
-      </label>
-      <label className="block text-xs font-semibold text-[#5C5650]">
-        About you
-        <textarea rows={4} maxLength={1000} value={bio} onChange={(e) => setBio(e.target.value)} className={`${field} py-2`} />
-      </label>
-      {note && <p role={note.ok ? 'status' : 'alert'} className={`text-xs ${note.ok ? 'text-emerald-700' : 'text-rose-700'}`}>{note.text}</p>}
-      <button type="submit" disabled={saving || !changed || trimmed.length < 2} className="min-h-11 rounded-xl bg-[#FF7A36] px-5 text-sm font-bold text-white hover:bg-[#E85D14] disabled:opacity-50">
-        {saving ? 'Saving…' : 'Save'}
-      </button>
-    </form>
-  );
-}
