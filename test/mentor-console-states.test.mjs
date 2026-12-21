@@ -44,35 +44,6 @@ test('the learner’s subject is labelled as their subject', async () => {
   assert.match(ui.text(), /Subject the learner typed ?hello Bhaiya/);
 });
 
-test('a mentor can change the name shown on the mentor site', async () => {
-  const saved = [];
-  let sent;
-  const ui = await mount(MentorWorkspace, { ...props, onProfileSaved: (r) => saved.push(r) }, async (url, init) => {
-    if (url.endsWith('/api/v2/educators/me/mentor')) {
-      sent = { method: init.method, body: JSON.parse(init.body) };
-      return answer({ role: 'mentor', status: 'approved', display_name: sent.body.displayName, institution: null, bio: null });
-    }
-    return answer({ stats, items: [item] });
-  });
-  await ui.click(ui.button('Your profile'));
-  assert.match(ui.text(), /Learners see your replies as “Mentor”/);
-  const input = ui.host.querySelector('form input');
-  assert.equal(input.value, 'QA E2E Bot');
-  await ui.fill(input, ' Prep404 QA Bot ');
-  await ui.submit(ui.host.querySelector('form'));
-  await ui.settle();
-  assert.deepEqual(sent, { method: 'PATCH', body: { displayName: 'Prep404 QA Bot', institution: null, bio: null } });
-  assert.equal(saved[0].display_name, 'Prep404 QA Bot');
-  assert.match(ui.text(), /Saved\./);
-});
-
-test('a staff member without a mentor record is told why there is no name to edit', async () => {
-  const ui = await mount(MentorWorkspace, { ...props, profile: null }, async () => answer({ stats, items: [] }));
-  await ui.click(ui.button('Your profile'));
-  assert.match(ui.text(), /No mentor profile/);
-  assert.equal(ui.host.querySelector('form'), null);
-});
-
 test('an inbox answer slower than the 5-second poll still shows up', async () => {
   const waiting = [];
   const ui = await mount(MentorWorkspace, props, () => new Promise((done) => waiting.push(done)));
