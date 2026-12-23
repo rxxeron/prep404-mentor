@@ -23,6 +23,8 @@ export interface MentorRequestItem {
   language: 'bn' | 'en';
   context: { myAttempt?: string | null; hintsSeen?: number };
   mentor_id: string | null;
+  /** Asked by this account: another mentor has to take it. */
+  own?: boolean;
   messages: number;
   created_at: string;
   updated_at: string;
@@ -67,6 +69,8 @@ export interface MentorStats {
   answered: number;
   avg_rating: number | null;
   my_claimed?: number;
+  /** Sessions this mentor still holds, answered ones included. */
+  my_active?: number;
   my_rating?: number | null;
   my_replies?: number;
 }

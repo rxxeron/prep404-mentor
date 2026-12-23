@@ -8,7 +8,25 @@ export interface MobileTabItem {
   shortLabel?: string;
   subtitle?: string;
   badge?: number | null;
+  icon?: keyof typeof TAB_ICONS;
 }
+
+/** Outline icons (24×24 paths) for the bottom bar, so no icon package is needed. */
+export const TAB_ICONS = {
+  inbox: 'M3 13h5l2 3h4l2-3h5M3 13l3-8h12l3 8v6H3z',
+  chat: 'M4 5h16v11H9l-5 4z',
+  check: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12l3 3 5-6',
+  archive: 'M3 4h18v4H3zM5 8v12h14V8M10 12h4',
+  list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
+  person: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
+  people: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 7M18 14.5a7 7 0 0 1 4 6.5',
+  pencil: 'M4 20h4L20 8l-4-4L4 16zM14 6l4 4',
+  building: 'M3 10l9-6 9 6M5 10v9M10 10v9M14 10v9M19 10v9M3 20h18',
+  paper: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7',
+  calendar: 'M4 6h16v15H4zM4 10h16M8 3v4M16 3v4',
+  tag: 'M3 12V4h8l10 10-8 8zM7.5 8h.01',
+  chart: 'M4 20h16M7 20v-7M12 20V6M17 20v-10',
+} as const;
 
 /**
  * Shared <1024px bottom bar for tab-driven consoles (Staff & Mentor).
@@ -116,7 +134,9 @@ export function ConsoleMobileTabBar({
                     active ? 'bg-[#FFF4ED] text-[#C2410C] dark:bg-[#FF7A36]/20 dark:text-[#FDBA74]' : ''
                   }`}
                 >
-                  {(item.shortLabel || item.label).slice(0, 2).toUpperCase()}
+                  <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d={TAB_ICONS[item.icon ?? 'list']} />
+                  </svg>
                   {item.badge != null && item.badge > 0 && (
                     <span className="absolute -right-1 -top-1 rounded-full bg-[#FF7A36] px-1 text-[9px] font-bold text-white">
                       {item.badge > 99 ? '99+' : item.badge}
