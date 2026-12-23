@@ -40,11 +40,12 @@ const EMPTY_TEXT: Record<string, [string, string]> = {
 
 const VIEWS = [
   { id: 'open', label: 'Inbox (Open)', status: 'open', mine: false },
-  { id: 'mine', label: 'My Sessions', status: 'claimed', mine: true },
+  { id: 'mine', label: 'My Sessions', status: 'all', mine: true },
   { id: 'answered', label: 'Answered', status: 'answered', mine: false },
   { id: 'closed', label: 'Closed', status: 'closed', mine: false },
   { id: 'all', label: 'All Threads', status: 'all', mine: false },
 ] as const;
+const VIEW_ICONS = { open: 'inbox', mine: 'chat', answered: 'check', closed: 'archive', all: 'list' } as const;
 type ViewId = (typeof VIEWS)[number]['id'] | 'profile';
 
 const STATUS_BADGE: Record<MentorRequestItem['status'], string> = {
@@ -105,7 +106,8 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
     try {
       const res = await MentorApi.listRequests(token, { status: currentView.status, mine: currentView.mine });
       if (load !== queueGen.current) return;
-      setRequests(res.items);
+      // a session stays yours after you reply, until it ends
+      setRequests(currentView.mine ? res.items.filter((x) => x.status !== 'closed') : res.items);
       setStats(res.stats);
       lastLoaded.current = new Date();
       setQueue({ state: 'ready' });
@@ -251,7 +253,7 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => setMobileThreadOpen(false)}
-              className="min-h-11 rounded-xl border border-white/15 px-3 text-xs font-bold text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF7A36]"
+              className="min-h-11 shrink-0 whitespace-nowrap rounded-xl border border-white/15 px-3 text-xs font-bold text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF7A36]"
             >
               ← Inbox
             </button>
@@ -268,7 +270,7 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
         <button
           type="button"
           onClick={() => void onSignOut()}
-          className="min-h-11 rounded-xl border border-white/15 px-3 text-xs font-semibold text-[#E5DCE2] hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF7A36]"
+          className="min-h-11 shrink-0 whitespace-nowrap rounded-xl border border-white/15 px-3 text-xs font-semibold text-[#E5DCE2] hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF7A36]"
         >
           Sign out
         </button>
@@ -285,7 +287,7 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
           <nav aria-label="Mentor sections" className="flex flex-wrap gap-1.5 lg:flex-col">
             {visibleViews.map((v) => {
               const active = viewId === v.id;
-              const badgeCount = queue.state !== 'ready' ? undefined : v.id === 'open' ? stats?.open : v.id === 'mine' ? stats?.my_claimed : v.id === 'answered' ? stats?.answered : undefined;
+              const badgeCount = queue.state !== 'ready' ? undefined : v.id === 'open' ? stats?.open : v.id === 'mine' ? stats?.my_active ?? stats?.my_claimed : v.id === 'answered' ? stats?.answered : undefined;
               return (
                 <button
                   key={v.id}
@@ -489,7 +491,11 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
                   ))}
                 </ol>
 
-                {selected.status === 'open' ? (
+                {selected.status === 'open' && selected.own ? (
+                  <p className="rounded-xl border border-[#E2DED8] bg-[#F7F5F2] px-4 py-3 text-xs text-[#5C5650]">
+                    You asked this question yourself, so another mentor has to take it.
+                  </p>
+                ) : selected.status === 'open' ? (
                   <button type="button" disabled={busy} onClick={() => void act('claim')} className="min-h-11 rounded-xl bg-[#FF7A36] px-5 text-sm font-bold text-white hover:bg-[#E85D14] disabled:opacity-50">
                     {busy ? 'Connecting…' : 'Connect & Take Session'}
                   </button>
@@ -549,8 +555,9 @@ export const MentorWorkspace: React.FC<MentorWorkspaceProps> = ({
             id: v.id,
             label: v.label,
             shortLabel: v.id === 'open' ? 'Open' : v.id === 'mine' ? 'Mine' : v.id === 'answered' ? 'Done' : v.id === 'closed' ? 'Closed' : 'All',
-            badge: queue.state !== 'ready' ? undefined : v.id === 'open' ? stats?.open : v.id === 'mine' ? stats?.my_claimed : v.id === 'answered' ? stats?.answered : undefined,
-          })), { id: 'profile', label: 'Your profile', shortLabel: 'You', badge: undefined }]}
+            badge: queue.state !== 'ready' ? undefined : v.id === 'open' ? stats?.open : v.id === 'mine' ? stats?.my_active ?? stats?.my_claimed : v.id === 'answered' ? stats?.answered : undefined,
+            icon: VIEW_ICONS[v.id],
+          })), { id: 'profile', label: 'Your profile', shortLabel: 'You', badge: undefined, icon: 'person' as const }]}
           onSelect={(id) => {
             setViewId(id as ViewId);
             setMobileThreadOpen(false);

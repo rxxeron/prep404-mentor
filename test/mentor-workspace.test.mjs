@@ -137,3 +137,28 @@ test('End session asks first', async () => {
   await ui.click(ui.button('End session'));
   assert.deepEqual(calls, ['close']);
 });
+
+test('My Sessions keeps a session after your reply, until it ends', async () => {
+  const urls = [];
+  const items = [{ ...item, id: 'a', subject: 'Answered one', status: 'answered' }, { ...item, id: 'b', subject: 'Ended one', status: 'closed' }];
+  const ui = await mount(MentorWorkspace, props, async (url) => { urls.push(url); return answer({ stats: { ...stats, my_claimed: 0, my_active: 1 }, items }); });
+  await ui.click(ui.button('My Sessions'));
+  assert.match(urls.at(-1), /mine=true/);
+  assert.doesNotMatch(urls.at(-1), /status=/);
+  assert.match(ui.text(), /Answered one/);
+  assert.doesNotMatch(ui.text(), /Ended one/);
+  assert.match(ui.button('My Sessions').textContent, /My Sessions1$/);
+  await ui.unmount();
+});
+
+test('your own question can’t be taken by you, and says why', async () => {
+  const open = { ...item, status: 'open' };
+  for (const [own, sees] of [[true, /another mentor has to take it/], [false, /Connect & Take Session/]]) {
+    const ui = await mount(MentorWorkspace, props, async (url) =>
+      (/messages/.test(url) ? answer({ messages: [question] }) : answer({ stats, items: [{ ...open, own }] })));
+    await ui.click(ui.button('Torque'));
+    assert.match(ui.text(), sees);
+    if (own) assert.doesNotMatch(ui.text(), /Connect & Take Session/);
+    await ui.unmount();
+  }
+});
