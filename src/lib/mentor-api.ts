@@ -142,8 +142,33 @@ export class MentorApiError extends Error {
 }
 export const isNoAccess = (err: unknown) => err instanceof MentorApiError && (err.status === 401 || err.status === 403);
 
+function claims(token: string): { exp?: number; session_id?: string } | null {
+  try {
+    return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The sign-in to send. The library doesn't renew it in a hidden tab or while the computer sleeps, so one that has
+ * run out is renewed here. Only within the same session: someone else may have signed in from another tab.
+ */
+async function currentToken(token: string): Promise<string> {
+  const old = claims(token);
+  if (!old?.exp || !old.session_id || old.exp * 1000 > Date.now()) return token;
+  try {
+    const { getSupabaseBrowserClient } = await import('./supabase-client');
+    const { data } = await getSupabaseBrowserClient().auth.getSession();
+    const next = data.session?.access_token;
+    return next && claims(next)?.session_id === old.session_id ? next : token;
+  } catch {
+    return token;
+  }
+}
+
 async function reqJson<T>(token: string, path: string, init?: RequestInit): Promise<T> {
-  const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+  const headers: Record<string, string> = { Authorization: `Bearer ${await currentToken(token)}` };
   if (init?.body) headers['Content-Type'] = 'application/json';
   const res = await fetch(`${API_BASE}${path}`, { ...init, headers: { ...headers, ...(init?.headers as Record<string, string> | undefined) } });
   if (!res.ok) {
